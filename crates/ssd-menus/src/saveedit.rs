@@ -10,12 +10,26 @@
 //! the BP to `table[new level] + delta`, so a delta of +3000 follows the level, and since the original's level-up adds the same
 //! rows, the delta stays on every later level-up of the game without any hook or extra file. A delta of 0 is the game's own.
 //!
+//! The max KI is kept the same way (the table's KI is a sum too, `docs/re/data/characters.md`): the KI row edits the max KI as
+//! a delta over the table's value, a level change sets `table[new level] + delta`, and the KI is filled to the max. The editor
+//! never lowers it below 0 and never raises it past [`ki_cap`] ([`KI_MAX`], or the table's own value where that is higher: the
+//! level cap's curve); a max KI already past it is lowered by Left one step at a time.
+//!
 //! # Writing a slot
 //!
 //! [`Editor`] holds a copy of the battery save. A write builds the slot as the game's own save routine would
 //! ([`ssd_save::SaveFile::set_slot`]: mark, checksum and backup copy) with the edited records and the bag projected into the
 //! item list (the entries, their state words, the count and the row count); the result is a [`Commit`], which the host writes to
 //! the machine's cartridge save and whose sidecar entries it re-keys to the new checksum word ([`Commit::rekey`]).
+//!
+//! # Members who are not in the party
+//!
+//! After the party's members (the list at `$0190`, in its order) the editor lists the characters who joined the story and are not in
+//! the party now: the game keeps the record of each character in the slot's roster image, indexed by character id, and the records
+//! of characters who never joined hold whatever the memory held ([`joined`] tells the two apart). Such a member is edited and
+//! written back like the others (`Slot::set_record`), marked "not in the party". The wide BP's high part is kept per party
+//! position, which he has none of, so his BP stops at the 24 bits of the record ([`BENCHED_BP_MAX`]); his wide level and EXP's high
+//! byte, which are kept by character, work as the party's.
 //!
 //! # Levels past 99 (the level cap of `free_progression`)
 //!
@@ -36,15 +50,23 @@ use crate::mods_state::{HIGH_BYTES, LEVEL_BYTES, ModState, ModsSidecar};
 use crate::options::SlotOptions;
 use crate::screens::{Summary, place_name};
 use crate::view::{Growth, Labels, Tab};
-use ssd_save::{CHECKSUM_OFFSET, Item, Record, SLOT_BASES, SLOT_COUNT, SaveFile, Slot, SlotStatus};
+use ssd_save::{
+    CHECKSUM_OFFSET, Item, Record, SLOT_BASES, SLOT_COUNT, SaveFile, Slot, SlotStatus, ZENI_MAX,
+};
 
 /// The most BP the editor sets: the seven digits the game's screens show.
 pub const BP_MAX: u32 = 9_999_999;
 /// The most BP the editor sets with the level cap (a wide BP, `docs/mods/state.md`): ten digits, the width of the BP at level
 /// 999 (about 1.9 billion).
 pub const BP_MAX_WIDE: u64 = 9_999_999_999;
+/// The most max KI the editor sets, unless the table's value for the level is higher ([`ki_cap`]).
+pub const KI_MAX: u16 = 999;
+/// The most a held key multiplies a KI step, or a zeni step, by.
+const KI_FAST_MAX: i64 = 100;
 /// The most a held key multiplies a level step by, with the level cap (the levels run to 999).
 const LEVEL_FAST_MAX: i64 = 100;
+/// The most BP a member who is not in the party has: the 24 bits of the record (his BP's high part would need a party position).
+pub const BENCHED_BP_MAX: u64 = 0xFF_FFFF;
 /// The characters whose levels the level cap extends: those with a level table of the game's (Goku to Vegeta).
 const EXTENDED_IDS: u8 = 8;
 /// The most units a stack holds.
@@ -93,7 +115,7 @@ impl Page {
         match self {
             Self::Party => "Party",
             Self::All => "All",
-            Self::Allies => "Allies",
+            Self::Allies => "Ally cards",
             Self::Tools => "Tools",
         }
     }
@@ -110,11 +132,98 @@ impl Page {
     }
 }
 
-/// The two rows of a member's edit panel.
+/// The rows of a member's edit panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
+    /// The member's form (the record's unit id), for the characters of [`FORMS`] only.
+    Form,
     Level,
     Bp,
+    Ki,
+    /// The slot's money: one for the whole save column, not a member's.
+    Zeni,
+}
+
+/// The rows of the party page's panel, top to bottom: Up and Down walk them and stop at either end.
+const PARTY_ROWS: [Row; 4] = [Row::Level, Row::Bp, Row::Ki, Row::Zeni];
+/// The rows of a member who has forms: the form row above the others.
+const FORM_ROWS: [Row; 5] = [Row::Form, Row::Level, Row::Bp, Row::Ki, Row::Zeni];
+
+/// The rows of `member`'s panel: [`FORM_ROWS`] for one who has forms, else [`PARTY_ROWS`].
+#[must_use]
+pub fn rows_of(member: &Member) -> &'static [Row] {
+    if member.forms().is_empty() { &PARTY_ROWS } else { &FORM_ROWS }
+}
+
+/// A form a character can take: a unit of the ROM's unit table, with what a write puts in the record with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Form {
+    /// The unit id (the record's `+01`).
+    pub unit: u8,
+    /// The unit table's byte 0, the class, written to the record's `+1B`.
+    pub class: u8,
+    /// The unit table's byte 9, the defence, written to the record's `+17`.
+    pub defence: u8,
+    /// The English name; the screens translate it.
+    pub name: &'static str,
+    /// A form shown as a preview (its art and balance not final): the form row marks it and its help line says so
+    /// ([`PREVIEW_HELP`]).
+    pub preview: bool,
+}
+
+/// The record's byte of the class (the unit table's byte 0), which the game copies from the unit table on every map set-up.
+pub const CLASS_AT: usize = 0x1B;
+/// The record's byte of the defence (the unit table's byte 9), copied the same way.
+pub const DEFENCE_AT: usize = 0x17;
+/// What the form row shows for a unit that is not on the character's list (a form the story set).
+pub const STORY_FORM: &str = "Story form";
+/// The refusal at either end of the form row.
+pub const NO_MORE_FORMS: &str = "No more forms this way.";
+/// The help line of the form row: the form changes how the member fights, and the story may set it back.
+pub const FORM_HELP: &str = "Moves and stats change; story may undo.";
+/// The help line of the form row while it shows a preview form.
+pub const PREVIEW_HELP: &str = "Preview: art and balance are not final.";
+/// What the form row shows for Gohan's unit 42, which the story sets on Namek: kept as it is, as a story form is.
+pub const NAMEK_FORM: &str = "Normal (Namek)";
+
+/// The forms of each character, by character id (the record's `+1C`), the party's own unit first. The class and the defence are
+/// the ROM's unit table's (`forms_real_rom.rs` checks them against the ROM), but for Gohan's 3F. A character missing from the
+/// table has no form row.
+const FORMS: &[(u8, &[Form])] = &[
+    (
+        0, // Goku
+        &[
+            Form { unit: 0x00, class: 1, defence: 0x1E, name: "Normal", preview: false },
+            Form { unit: 0x39, class: 0, defence: 0x1E, name: "Kaioken", preview: false },
+            Form { unit: 0x3B, class: 6, defence: 0x1E, name: "Super Saiyan", preview: false },
+        ],
+    ),
+    (
+        1, // Gohan
+        &[
+            Form { unit: 0x09, class: 2, defence: 0x1E, name: "Normal", preview: false },
+            // The ROM's unit table has a defence of 0 for 3F, which makes every hit on him fatal once a load copies it; the
+            // enhanced mode's fix (ssd-game `mods/form_fixes.rs`) gives him the normal Gohan's 1E, and so does the editor.
+            Form { unit: 0x3F, class: 6, defence: 0x1E, name: "Super Saiyan 2", preview: true },
+        ],
+    ),
+    (
+        7, // Vegeta
+        &[
+            Form { unit: 0x50, class: 3, defence: 0x1E, name: "Normal", preview: false },
+            Form { unit: 0x4B, class: 6, defence: 0x32, name: "Super Saiyan", preview: false },
+        ],
+    ),
+];
+
+/// The names of units off a character's list that the story sets, by character id and unit: shown instead of [`STORY_FORM`],
+/// and kept as they are as any unit off the list is.
+const STORY_FORMS: &[(u8, u8, &str)] = &[(1, 0x42, NAMEK_FORM)];
+
+/// The forms of character `character_id` ([`FORMS`]); none for a character the table does not have.
+#[must_use]
+pub fn forms_of(character_id: u8) -> &'static [Form] {
+    FORMS.iter().find(|(id, _)| *id == character_id).map_or(&[], |(_, forms)| forms)
 }
 
 /// What a slot of the picker holds.
@@ -162,11 +271,18 @@ pub struct Member {
     /// What the mod state adds to the record, as it is now and as the slot was opened (all zero without the level cap).
     pub wide: Wide,
     pub opened_wide: Wide,
-    /// The position in the party (the wide BP's high part is kept by it).
-    pub position: usize,
+    /// The position in the party (the wide BP's high part is kept by it); `None` for a character who joined and is not in the party
+    /// now (his record is in the slot's roster only).
+    pub position: Option<usize>,
 }
 
 impl Member {
+    /// Whether the member is in the party (else he is a character who joined and is not in it now).
+    #[must_use]
+    pub fn in_party(&self) -> bool {
+        self.position.is_some()
+    }
+
     /// Whether the level, the BP or the stats changed since the slot was opened.
     #[must_use]
     pub fn changed(&self) -> bool {
@@ -206,10 +322,97 @@ impl Member {
         u64::from(self.opened_wide.exp_high) << 24 | u64::from(self.opened.exp())
     }
 
+    /// Sets the max KI from the KI row and fills the KI to it; back at the max KI the slot was opened with, and at the level it
+    /// was opened with, the KI is the one it was opened with (a change undone is no change). After a level change the KI is full.
+    fn set_max_ki(&mut self, max_ki: u16) {
+        let undone = max_ki == self.opened.max_ki() && self.level() == self.opened_level();
+        let ki = if undone { self.opened.ki() } else { max_ki };
+        self.record.set_max_ki(max_ki);
+        self.record.set_ki(ki);
+    }
+
     /// Puts a BP of up to 40 bits in the record (its low 24 bits) and in [`Wide::bp_high`].
     fn set_bp(&mut self, bp: u64) {
         self.record.set_bp((bp & 0xFF_FFFF) as u32);
         self.wide.bp_high = u16::try_from(bp >> 24).unwrap_or(u16::MAX);
+    }
+
+    /// The forms of the member, by the character id of his record (not his unit, which a form changes).
+    #[must_use]
+    pub fn forms(&self) -> &'static [Form] {
+        forms_of(self.record.character_id())
+    }
+
+    /// The name of the form of `record`: the list's, else the story's name of the unit ([`STORY_FORMS`]), else [`STORY_FORM`].
+    fn form_name_of(&self, record: &Record) -> &'static str {
+        let (character, unit) = (record.character_id(), record.unit_id());
+        self.forms().iter().find(|form| form.unit == unit).map_or_else(
+            || {
+                STORY_FORMS
+                    .iter()
+                    .find(|(id, story, _)| (*id, *story) == (character, unit))
+                    .map_or(STORY_FORM, |(_, _, name)| name)
+            },
+            |form| form.name,
+        )
+    }
+
+    /// Whether the form the member has now is a preview ([`Form::preview`]).
+    #[must_use]
+    pub fn form_preview(&self) -> bool {
+        self.forms().iter().any(|form| form.unit == self.record.unit_id() && form.preview)
+    }
+
+    /// The name of the form the member has now, and of the one the slot was opened with.
+    #[must_use]
+    pub fn form_name(&self) -> &'static str {
+        self.form_name_of(&self.record)
+    }
+
+    #[must_use]
+    pub fn opened_form_name(&self) -> &'static str {
+        self.form_name_of(&self.opened)
+    }
+
+    /// Whether the form (the unit id) changed since the slot was opened.
+    #[must_use]
+    pub fn form_changed(&self) -> bool {
+        self.record.unit_id() != self.opened.unit_id()
+    }
+
+    /// Whether the form is the member's only change: the unit, the class and the defence differ from the slot as it was opened,
+    /// nothing else of the record or of the mod state does.
+    #[must_use]
+    pub fn form_only(&self) -> bool {
+        self.form_changed()
+            && self.wide == self.opened_wide
+            && (0..self.record.0.len())
+                .filter(|at| ![1, CLASS_AT, DEFENCE_AT].contains(at))
+                .all(|at| self.record.0[at] == self.opened.0[at])
+    }
+
+    /// Puts form `unit` in the record with its class and defence; back at the unit the slot was opened with, the three bytes are
+    /// the ones it was opened with (a change undone is no change, and a story form is kept as it was). A unit that is neither is
+    /// left alone.
+    fn set_form(&mut self, unit: u8) {
+        if unit == self.opened.unit_id() {
+            for at in [1, CLASS_AT, DEFENCE_AT] {
+                self.record.0[at] = self.opened.0[at];
+            }
+        } else if let Some(form) = self.forms().iter().find(|form| form.unit == unit) {
+            self.record.set_unit_id(form.unit);
+            self.record.0[CLASS_AT] = form.class;
+            self.record.0[DEFENCE_AT] = form.defence;
+        }
+    }
+
+    /// The units the form row walks: the one the slot was opened with first when it is not on the list (a story form), then the
+    /// list.
+    fn form_units(&self) -> Vec<u8> {
+        let opened = self.opened.unit_id();
+        let forms = self.forms();
+        let story = (!forms.iter().any(|form| form.unit == opened)).then_some(opened);
+        story.into_iter().chain(forms.iter().map(|form| form.unit)).collect()
     }
 }
 
@@ -248,6 +451,9 @@ pub struct Session {
     pub page: Page,
     pub member: usize,
     pub row: Row,
+    /// The slot's zeni, and the one it was opened with.
+    pub zeni: u16,
+    pub opened_zeni: u16,
     /// The cursor of a bag page: an index of the stacks the page lists.
     pub cursor: usize,
     /// The picker's cursor (an object id) and how many it adds.
@@ -266,9 +472,9 @@ pub struct Commit {
     pub new_checksum: u16,
     /// The bag the slot has now (`ssd.bag`).
     pub bag: Bag,
-    /// The members whose BP or level was edited, as (position in the party, character id): the wide BP's high part of each is
-    /// dropped, since the editor sets a BP of at most [`BP_MAX`].
-    pub edited: Vec<(usize, u8)>,
+    /// The members whose BP or level was edited, as (position in the party or `None`, character id): the wide BP's high part of each
+    /// is dropped, since the editor sets a BP of at most [`BP_MAX`]. A member whose only change is his form is not one of them.
+    pub edited: Vec<(Option<usize>, u8)>,
     /// With the level cap, what the mod state keeps for each edited member (see [`Wide`]); empty without it.
     pub wide: Vec<WideEdit>,
 }
@@ -276,8 +482,8 @@ pub struct Commit {
 /// The mod state of an edited member, written by [`Commit::rekey`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WideEdit {
-    /// The position in the party and the character id.
-    pub position: usize,
+    /// The position in the party (`None`: not in the party) and the character id.
+    pub position: Option<usize>,
     pub id: u8,
     pub wide: Wide,
 }
@@ -319,8 +525,12 @@ impl Commit {
     fn rekey_mods(&self, state: &mut ModState) {
         if let Some(high) = state.high.as_mut().filter(|high| high.len() == HIGH_BYTES) {
             for &(position, id) in &self.edited {
-                // The party slot's high part at +2i, the snapshot's at +20 + 2 * id.
-                for at in [2 * position, 0x20 + 2 * usize::from(id)] {
+                // The party slot's high part at +2i (a member who is not in the party has none), the snapshot's at +20 + 2 * id.
+                for at in position
+                    .map(|position| 2 * position)
+                    .into_iter()
+                    .chain([0x20 + 2 * usize::from(id)])
+                {
                     if let Some(part) = high.get_mut(at..at + 2) {
                         part.fill(0);
                     }
@@ -328,9 +538,11 @@ impl Commit {
             }
         }
         for edit in &self.wide {
-            let high = state.high.get_or_insert_with(|| vec![0; HIGH_BYTES]);
-            if let Some(part) = high.get_mut(2 * edit.position..2 * edit.position + 2) {
-                part.copy_from_slice(&edit.wide.bp_high.to_le_bytes());
+            if let Some(position) = edit.position {
+                let high = state.high.get_or_insert_with(|| vec![0; HIGH_BYTES]);
+                if let Some(part) = high.get_mut(2 * position..2 * position + 2) {
+                    part.copy_from_slice(&edit.wide.bp_high.to_le_bytes());
+                }
             }
             let levels = state.levels.get_or_insert_with(|| vec![0; LEVEL_BYTES]);
             let (at, exp_at) = (2 * usize::from(edit.id), 2 * 12 + usize::from(edit.id));
@@ -459,6 +671,13 @@ impl Editor {
         if self.level_cap.is_some() { BP_MAX_WIDE } else { u64::from(BP_MAX) }
     }
 
+    /// The most BP the editor sets for `member`: [`Editor::bp_max`], or the record's 24 bits for one who is not in the party
+    /// ([`BENCHED_BP_MAX`]; his BP has no part in the block), when that is less.
+    #[must_use]
+    pub fn bp_max_of(&self, member: &Member) -> u64 {
+        if member.in_party() { self.bp_max() } else { self.bp_max().min(BENCHED_BP_MAX) }
+    }
+
     /// Whether the level cap extends the levels of character `id` past its game cap.
     #[must_use]
     pub fn extended(&self, id: u8) -> bool {
@@ -478,9 +697,9 @@ impl Editor {
         }
     }
 
-    /// What the mod state of `slot` adds to the record of character `id` at party position `position`, as the slot was written;
-    /// all zero without the level cap.
-    fn wide_of(&self, slot: usize, checksum: u16, position: usize, id: u8) -> Wide {
+    /// What the mod state of `slot` adds to the record of character `id` at party position `position` (`None`: not in the party),
+    /// as the slot was written; all zero without the level cap.
+    fn wide_of(&self, slot: usize, checksum: u16, position: Option<usize>, id: u8) -> Wide {
         if self.level_cap.is_none() {
             return Wide::default();
         }
@@ -499,7 +718,9 @@ impl Editor {
             ),
             _ => (0, 0),
         };
-        let bp_high = state.high.as_deref().map_or(0, |high| pair(high, 2 * position));
+        let bp_high = position
+            .and_then(|position| state.high.as_deref().map(|high| pair(high, 2 * position)))
+            .unwrap_or(0);
         Wide { level, exp_high, bp_high }
     }
 
@@ -531,7 +752,7 @@ impl Editor {
             .and_then(|&leader| slot.record(leader).ok().map(|record| (leader, record)))
             .map_or(0, |(leader, record)| {
                 let checksum = checksum_word(self.file.as_bytes(), index);
-                level_of(&record, &self.wide_of(index, checksum, 0, leader))
+                level_of(&record, &self.wide_of(index, checksum, Some(0), leader))
             });
         let units = self
             .bags
@@ -645,7 +866,7 @@ impl Editor {
     }
 
     /// The direction held this frame (-1 Left, 1 Right, 0 none): a held Left or Right repeats after a moment, and BP steps by
-    /// 10, 100 and 1000 the longer it is held. The press itself came as a key.
+    /// 10, 100 and 1000 the longer it is held (KI and zeni by at most 100 a step). The press itself came as a key.
     pub fn held(&mut self, direction: i8) {
         if direction == 0 || direction != self.held.0 {
             self.held = (direction, u32::from(direction != 0));
@@ -701,27 +922,35 @@ impl Editor {
             return;
         };
         let checksum = checksum_word(self.file.as_bytes(), index);
-        let members: Vec<Member> = data
-            .party()
-            .into_iter()
+        let party = data.party();
+        let member = |id: u8, record: Record, position: Option<usize>| {
+            let label = self.labels.characters.get(usize::from(id));
+            let wide = self.wide_of(index, checksum, position, id);
+            Member {
+                id,
+                name: label.map_or_else(|| format!("#{id}"), |label| label.name.clone()),
+                face: label.and_then(|label| label.face),
+                record,
+                opened: record,
+                wide,
+                opened_wide: wide,
+                position,
+            }
+        };
+        // The party in its order, then the characters who joined and are not in it, by id.
+        let mut members: Vec<Member> = party
+            .iter()
             .enumerate()
-            .filter_map(|(position, id)| {
-                let record = data.record(id).ok()?;
-                let label = self.labels.characters.get(usize::from(id));
-                let wide = self.wide_of(index, checksum, position, id);
-                Some(Member {
-                    id,
-                    name: label.map_or_else(|| format!("#{id}"), |label| label.name.clone()),
-                    face: label.and_then(|label| label.face),
-                    record,
-                    opened: record,
-                    wide,
-                    opened_wide: wide,
-                    position,
-                })
-            })
+            .filter_map(|(position, &id)| Some(member(id, data.record(id).ok()?, Some(position))))
             .collect();
+        members.extend(
+            (0..ssd_save::ROSTER_LEN as u8).filter(|id| !party.contains(id)).filter_map(|id| {
+                let record = data.record(id).ok().filter(|record| joined(record, id))?;
+                Some(member(id, record, None))
+            }),
+        );
         let bag = self.bag_of(index, checksum, &data);
+        let zeni = data.zeni();
         self.session = Some(Session {
             slot: index,
             checksum,
@@ -732,6 +961,8 @@ impl Editor {
             page: Page::Party,
             member: 0,
             row: Row::Level,
+            zeni,
+            opened_zeni: zeni,
             cursor: 0,
             pick: 0,
             how_many: 1,
@@ -778,8 +1009,16 @@ impl Editor {
     #[must_use]
     pub fn changed(&self) -> bool {
         self.session.as_ref().is_some_and(|session| {
-            session.members.iter().any(Member::changed) || self.bag_changes(session) != (0, 0, 0)
+            session.members.iter().any(Member::changed)
+                || self.bag_changes(session) != (0, 0, 0)
+                || self.zeni_changed(session)
         })
+    }
+
+    /// Whether the zeni differs from the one the slot was opened with.
+    #[must_use]
+    pub fn zeni_changed(&self, session: &Session) -> bool {
+        session.zeni != session.opened_zeni
     }
 
     /// The stacks of the bag that changed, were added and were removed since the slot was opened.
@@ -801,7 +1040,11 @@ impl Editor {
     pub fn change_count(&self) -> usize {
         self.session.as_ref().map_or(0, |session| {
             let (changed, added, removed) = self.bag_changes(session);
-            session.members.iter().filter(|m| m.changed()).count() + changed + added + removed
+            session.members.iter().filter(|m| m.changed()).count()
+                + changed
+                + added
+                + removed
+                + usize::from(self.zeni_changed(session))
         })
     }
 
@@ -842,7 +1085,8 @@ impl Editor {
         }
     }
 
-    /// L and R walk the four pages: the party's members, then All, Allies and Tools, and round again.
+    /// L and R walk the four pages: the members (the party's, then the characters who joined and are not in it), then All, Ally cards
+    /// and Tools, and round again.
     fn walk(&mut self, direction: i32) {
         let Some(session) = self.session.as_mut() else { return };
         let members = session.members.len();
@@ -860,14 +1104,24 @@ impl Editor {
                 }
             }
         }
+        // A member without the row the cursor is on (the form row) takes the level row.
+        if session.page == Page::Party
+            && let Some(member) = session.members.get(session.member)
+            && !rows_of(member).contains(&session.row)
+        {
+            session.row = Row::Level;
+        }
     }
 
     fn move_cursor(&mut self, down: bool) {
         let count = self.stacks(self.session.as_ref().map_or(Page::Party, |s| s.page)).len();
         let Some(session) = self.session.as_mut() else { return };
         if session.page == Page::Party {
-            // The rows of the right panel.
-            session.row = if down { Row::Bp } else { Row::Level };
+            // The rows of the member's panel, one at a time, stopping at the first and the last.
+            let rows = session.members.get(session.member).map_or(&PARTY_ROWS[..], rows_of);
+            let at = rows.iter().position(|&row| row == session.row).unwrap_or(0);
+            let next = if down { (at + 1).min(rows.len() - 1) } else { at.saturating_sub(1) };
+            session.row = rows[next];
         } else if count > 0 {
             session.cursor = if down {
                 (session.cursor + 1) % count
@@ -877,21 +1131,43 @@ impl Editor {
         }
     }
 
-    /// Left and Right: the level or the BP of the member, or the count of the stack under the cursor. `scale` is the
-    /// multiplier a held key brings to the BP.
+    /// Left and Right: the level, the BP or the max KI of the member, the slot's zeni, or the count of the stack under the
+    /// cursor. `scale` is the multiplier a held key brings to the BP (and to the KI and the zeni, at most [`KI_FAST_MAX`]).
     fn step(&mut self, direction: i64, scale: i64) {
         if self.stage != Stage::Edit {
             return;
         }
         let Some(session) = self.session.as_ref() else { return };
         match (session.page, session.row) {
+            // One form a step, however long the key is held.
+            (Page::Party, Row::Form) => self.change_form(direction.signum() as i32),
             // With the level cap a held key also strides the levels (the levels run to 999).
             (Page::Party, Row::Level) => {
                 let stride = if self.level_cap.is_some() { scale.min(LEVEL_FAST_MAX) } else { 1 };
                 self.change_level((direction * stride) as i32);
             }
             (Page::Party, Row::Bp) => self.change_bp(direction * scale),
+            (Page::Party, Row::Ki) => self.change_ki(direction * scale.min(KI_FAST_MAX)),
+            (Page::Party, Row::Zeni) => self.change_zeni(direction * scale.min(KI_FAST_MAX)),
             _ => self.step_count(direction),
+        }
+    }
+
+    /// Moves the form of the member under the cursor by `by` along its units ([`Member::form_units`]: a story form first, then
+    /// the list), stopping at either end with [`NO_MORE_FORMS`].
+    pub(super) fn change_form(&mut self, by: i32) {
+        let Some(session) = self.session.as_mut() else { return };
+        let Some(member) = session.members.get_mut(session.member) else { return };
+        let units = member.form_units();
+        let at = units.iter().position(|&unit| unit == member.record.unit_id()).unwrap_or(0);
+        let target = i64::try_from(at).unwrap_or(0) + i64::from(by);
+        let last = i64::try_from(units.len()).unwrap_or(1) - 1;
+        let next = target.clamp(0, last.max(0));
+        if let Some(&unit) = usize::try_from(next).ok().and_then(|next| units.get(next)) {
+            member.set_form(unit);
+        }
+        if next != target {
+            self.say(NO_MORE_FORMS);
         }
     }
 
@@ -900,7 +1176,8 @@ impl Editor {
     }
 
     /// Sets the level of the member under the cursor by `by` levels (clamped to the member's rows, with a refusal), setting
-    /// the max HP and KI and the EXP from the level's row, filling HP and KI, and the BP to the table's value plus the delta.
+    /// the max HP and the EXP from the level's row, filling HP and KI, and the BP and the max KI to the table's value plus their
+    /// deltas.
     /// With the level cap the rows past the game's own are the extension's ([`Growth::stats_at`]).
     fn change_level(&mut self, by: i32) {
         let Some(session) = self.session.as_ref() else { return };
@@ -932,21 +1209,80 @@ impl Editor {
         self.set_member_level(&growth, extended, target);
     }
 
-    /// Puts the member under the cursor at `level`, keeping its delta over the table.
+    /// Puts the member under the cursor at `level`, keeping its BP's and its max KI's deltas over the table.
     fn set_member_level(&mut self, growth: &Growth, extended: bool, level: i32) {
         let wide_mode = self.level_cap.is_some();
-        let bp_max = self.bp_max();
+        let Some(session) = self.session.as_ref() else { return };
+        let bp_max =
+            session.members.get(session.member).map_or(self.bp_max(), |m| self.bp_max_of(m));
         let Some(session) = self.session.as_mut() else { return };
         let member = &mut session.members[session.member];
         let delta = delta_wide(growth, extended, member.level(), member.bp());
+        let ki = ki_delta(growth, extended, member.level(), member.record.max_ki());
         if let Ok(level) = u16::try_from(level) {
-            set_level(member, growth, extended, wide_mode, level, delta, bp_max);
+            set_level(member, growth, extended, wide_mode, level, delta, bp_max, ki);
+        }
+    }
+
+    /// Moves the max KI by `by` and fills the KI to it, between 0 and [`ki_cap`] (back at the opened max KI, the opened KI:
+    /// [`Member::set_max_ki`]). A max KI already at or past the cap is left as it is by a move up (with the refusal); a move
+    /// down lowers it as usual.
+    fn change_ki(&mut self, by: i64) {
+        let Some(session) = self.session.as_ref() else { return };
+        let Some(member) = session.members.get(session.member) else { return };
+        let cap = ki_cap(&self.growth(member.id), self.extended(member.id), member.level());
+        let now = i64::from(member.record.max_ki());
+        let wanted = now.saturating_add(by);
+        let new = if by > 0 && wanted > i64::from(cap) {
+            self.say(format!("KI stops at {cap}."));
+            if now >= i64::from(cap) {
+                return;
+            }
+            cap
+        } else if wanted < 0 {
+            self.say(format!("KI starts at {}.", 0));
+            0
+        } else {
+            u16::try_from(wanted).unwrap_or(cap)
+        };
+        let Some(session) = self.session.as_mut() else { return };
+        let Some(member) = session.members.get_mut(session.member) else { return };
+        member.set_max_ki(new);
+    }
+
+    /// Moves the zeni by `by`, between 0 and [`ZENI_MAX`]. A zeni already at or past the cap is left as it is by a move up (with
+    /// the refusal); a move down from past the cap goes to the cap (the slot cannot hold more), from the cap or below lowers it
+    /// as usual.
+    fn change_zeni(&mut self, by: i64) {
+        let Some(session) = self.session.as_ref() else { return };
+        let now = i64::from(session.zeni);
+        let wanted = now.saturating_add(by);
+        let new = if by > 0 && wanted > i64::from(ZENI_MAX) {
+            self.say(format!("Zeni stops at {ZENI_MAX}."));
+            if now >= i64::from(ZENI_MAX) {
+                return;
+            }
+            ZENI_MAX
+        } else if wanted < 0 {
+            self.say("Zeni starts at 0.");
+            0
+        } else if now > i64::from(ZENI_MAX) {
+            self.say(format!("Zeni stops at {ZENI_MAX}."));
+            ZENI_MAX
+        } else {
+            u16::try_from(wanted).unwrap_or(ZENI_MAX)
+        };
+        if let Some(session) = self.session.as_mut() {
+            session.zeni = new;
         }
     }
 
     /// Moves the BP by `by` (never past 0 and [`Editor::bp_max`]).
     fn change_bp(&mut self, by: i64) {
-        let max = self.bp_max();
+        let Some(session) = self.session.as_ref() else { return };
+        let Some(max) = session.members.get(session.member).map(|m| self.bp_max_of(m)) else {
+            return;
+        };
         let Some(session) = self.session.as_mut() else { return };
         let Some(member) = session.members.get_mut(session.member) else { return };
         let now = i64::try_from(member.bp()).unwrap_or(i64::MAX);
@@ -1003,21 +1339,36 @@ impl Editor {
         }
     }
 
-    /// Y: on the party page the BP goes back to the level's table value (delta 0); on a bag page the stack under the cursor is
-    /// removed.
+    /// Y: on the party page the BP goes back to the level's table value (delta 0), or on the KI row the max KI and the KI do, or on
+    /// the zeni row the zeni goes back to the one the slot was opened with, or on the form row the form does;
+    /// on a bag page the stack under the cursor is removed.
     fn reset_or_remove(&mut self) {
         let Some(session) = self.session.as_ref() else { return };
-        if session.page == Page::Party {
+        if session.page == Page::Party && session.row == Row::Form {
+            if let Some(session) = self.session.as_mut()
+                && let Some(member) = session.members.get_mut(session.member)
+            {
+                member.set_form(member.opened.unit_id());
+            }
+        } else if session.page == Page::Party && session.row == Row::Zeni {
+            if let Some(session) = self.session.as_mut() {
+                session.zeni = session.opened_zeni;
+            }
+        } else if session.page == Page::Party {
             let Some(member) = session.members.get(session.member) else { return };
             let growth = self.growth(member.id);
             let Some(table) = growth.stats_at(member.level(), self.extended(member.id)) else {
                 self.say("No table value for this level.");
                 return;
             };
-            let max = self.bp_max();
+            let max = self.bp_max_of(member);
             if let Some(session) = self.session.as_mut() {
                 let at = session.member;
-                session.members[at].set_bp(table.bp.min(max));
+                if session.row == Row::Ki {
+                    session.members[at].set_max_ki(table.max_ki);
+                } else {
+                    session.members[at].set_bp(table.bp.min(max));
+                }
             }
         } else {
             let stacks = self.stacks(session.page);
@@ -1182,10 +1533,19 @@ impl Editor {
             if slot.set_record(member.id, &member.record).is_err() {
                 continue;
             }
+            // A form is no edit of the BP or the level: the mod state of the member stays as it is.
+            if member.form_only() {
+                continue;
+            }
             edited.push((member.position, member.id));
             if self.level_cap.is_some() {
                 wide.push(WideEdit { position: member.position, id: member.id, wide: member.wide });
             }
+        }
+        if self.zeni_changed(&session) && slot.set_zeni(session.zeni).is_err() {
+            self.say("The slot could not be written.");
+            self.stage = Stage::Slots;
+            return;
         }
         let order = session.bag.project(None);
         let list: Vec<(Item, u16)> = order
@@ -1220,6 +1580,22 @@ impl Editor {
     }
 }
 
+/// Whether the record of character `id` in a slot's roster is a character who joined the story, and not what the memory held when
+/// the game started (the roster's records of characters who never joined are noise, which no save clears). A real record has its
+/// own character id, a level of 1 to 99 (a wide level keeps the byte at 99), and HP and KI that are sane: the maxima fit four
+/// digits, the current values do not pass them, and a character who fights has at least 1 maximum HP. The flags are not read:
+/// the game clears them for a character who waits outside the party (Krillin and the others while Piccolo is back), and the
+/// save of a character who was in the party at some save has them at `$C0`.
+#[must_use]
+pub fn joined(record: &Record, id: u8) -> bool {
+    record.character_id() == id
+        && (1..=RECORD_LEVEL_MAX).contains(&record.level())
+        && (1..=9_999).contains(&record.max_hp())
+        && record.max_ki() <= 9_999
+        && record.hp() <= record.max_hp()
+        && record.ki() <= record.max_ki()
+}
+
 /// The BP a member has over the table's value for its level (0 when the table has no row for the level).
 #[must_use]
 pub fn delta_of(growth: &Growth, record: &Record) -> i64 {
@@ -1235,10 +1611,27 @@ pub fn delta_wide(growth: &Growth, extended: bool, level: u16, bp: u64) -> i64 {
     })
 }
 
+/// The max KI a member has over the table's value for `level` (0 when the table has no row for the level), as
+/// [`delta_wide`] is for the BP.
+#[must_use]
+pub fn ki_delta(growth: &Growth, extended: bool, level: u16, max_ki: u16) -> i64 {
+    growth.stats_at(level, extended).map_or(0, |table| i64::from(max_ki) - i64::from(table.max_ki))
+}
+
+/// The most max KI the editor sets at `level`: [`KI_MAX`], or the table's value when it is higher (the level cap's curve
+/// runs past 999); [`KI_MAX`] for a level the table has no row for.
+#[must_use]
+pub fn ki_cap(growth: &Growth, extended: bool, level: u16) -> u16 {
+    growth.stats_at(level, extended).map_or(KI_MAX, |table| table.max_ki.max(KI_MAX))
+}
+
 /// Puts the stats of `level` in the member as the game builds a record: the level (the record's byte saturates at 99 and, with
-/// the level cap, the real level is in [`Wide::level`]), the max HP and KI from the row, HP and KI full, the EXP at the start
-/// of the level (its bits 24 to 31 in [`Wide::exp_high`]) and byte `$0E` of the row; the BP is the table's value plus `delta`,
-/// between 0 and `bp_max`. A level the table has no row for leaves the member as it is.
+/// the level cap, the real level is in [`Wide::level`]), the max HP from the row, HP and KI full, the EXP at the start of the
+/// level (its bits 24 to 31 in [`Wide::exp_high`]) and byte `$0E` of the row; the BP is the table's value plus `delta`,
+/// between 0 and `bp_max`, and the max KI the table's value plus `ki_bonus`, between 0 and [`ki_cap`] (the KI is a sum
+/// like the BP, `docs/re/data/characters.md`, so the delta rides along the same way). A level the table has no row for leaves
+/// the member as it is.
+#[allow(clippy::too_many_arguments)]
 pub fn set_level(
     member: &mut Member,
     growth: &Growth,
@@ -1247,6 +1640,7 @@ pub fn set_level(
     level: u16,
     delta: i64,
     bp_max: u64,
+    ki_bonus: i64,
 ) {
     let Some(row) = growth.stats_at(level, extended) else { return };
     let record = &mut member.record;
@@ -1257,8 +1651,11 @@ pub fn set_level(
     }
     record.set_max_hp(row.max_hp);
     record.set_hp(row.max_hp);
-    record.set_max_ki(row.max_ki);
-    record.set_ki(row.max_ki);
+    let cap = i64::from(ki_cap(growth, extended, level));
+    let max_ki = (i64::from(row.max_ki).saturating_add(ki_bonus)).clamp(0, cap);
+    let max_ki = u16::try_from(max_ki).unwrap_or(row.max_ki);
+    record.set_max_ki(max_ki);
+    record.set_ki(max_ki);
     record.set_exp((row.exp & 0xFF_FFFF) as u32);
     record.set_byte_0e(row.byte_0e);
     let bp = i64::try_from(row.bp).unwrap_or(i64::MAX).saturating_add(delta);

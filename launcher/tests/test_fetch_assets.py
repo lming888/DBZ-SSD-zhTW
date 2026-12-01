@@ -56,6 +56,29 @@ def test_the_ending_goku_pictures_are_copied_into_their_folder(tmp_path):
     assert len(list((assets / "art-override" / "ending-goku").glob("*.png"))) == 3
 
 
+def test_the_super_gohan_pictures_are_copied_into_their_folder_and_never_its_readme(tmp_path):
+    # Super Saiyan 2 Gohan's pictures (the game's ssd_hd::pack::SUPER_GOHAN_DIR): every PNG of <src>'s folder, as many as
+    # it holds, and none of its other files (the README.md that explains how to replace them)
+    src = _src(tmp_path)
+    sg = src / "art-override" / "super-gohan"
+    sg.mkdir()
+    (sg / "battle-gohan-000.png").write_bytes(b"000")
+    (sg / "gallery-party-gohan-u63-003.png").write_bytes(b"003")
+    (sg / "README.md").write_bytes(b"readme")
+    assets, listing = _run(tmp_path, src)
+    want = sorted(p.name for p in sg.glob("*.png"))
+    got = sorted(p.name for p in (assets / "art-override" / "super-gohan").iterdir())
+    assert got == want == ["battle-gohan-000.png", "gallery-party-gohan-u63-003.png"]
+    assert not list(assets.rglob("README.md")), "never the README"
+    assert not (assets / "art-override" / "battle-gohan-000.png").exists(), "not beside the folder: the normal Gohan then"
+    assert "./art-override/super-gohan/battle-gohan-000.png" in listing, "listed in ASSETS.sha256"
+    assert "./art-override/super-gohan/gallery-party-gohan-u63-003.png" in listing, "listed in ASSETS.sha256"
+    # a picture taken out of <src> is taken out of assets/ too, as in the other folders
+    (sg / "battle-gohan-000.png").unlink()
+    assets, _ = _run(tmp_path, src)
+    assert sorted(p.name for p in (assets / "art-override" / "super-gohan").iterdir()) == ["gallery-party-gohan-u63-003.png"]
+
+
 def test_the_lightning_pictures_are_copied_into_their_folder_and_a_src_without_them_is_no_error(tmp_path):
     src = _src(tmp_path)
     assets, _ = _run(tmp_path, src)

@@ -448,7 +448,7 @@ impl Hd {
         self.driver.busy()
     }
 
-    /// Whether the running HD plan should run at [`crate::app::HD_BURST`] speed (see [`Driver::bursts`]).
+    /// Whether the running HD plan should run at `crate::app::HD_BURST` speed (see [`Driver::bursts`]).
     #[must_use]
     pub fn bursts(&self) -> bool {
         self.driver.bursts()

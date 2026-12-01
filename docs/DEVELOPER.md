@@ -258,11 +258,12 @@ check names each gap).
 
 On the title screen (Enhanced mode, not while a replay plays or records) a small strip at the foot says "Select  Edit saves". Select
 opens the three save slots as the Save screen shows them; A opens a slot that holds a game (an empty slot has nothing to edit, a damaged
-one is refused), B goes back to the title. A slot opens on its pages, walked with L and R: **Party**, then the bag's **All**, **Allies**
-and **Tools**.
+one is refused), B goes back to the title. A slot opens on its pages, walked with L and R: **Party** (the party's members, then the characters who joined and are not in the party,
+marked "not in the party", whose BP stops at 16 777 215), then the bag's **All**, **Ally cards** and **Tools**.
 
-- **Party.** Up and Down choose LV or BP, Left and Right change it (hold to repeat; a held BP speeds up to x10, x100 and x1000), L and R
-  change the member, Y gives the BP back to the game's own value for the level. The level goes from the character's first row to its cap
+- **Party.** Up and Down choose the row (LV, BP, KI, Zeni; Goku, Vegeta and Gohan have a Form row above LV), Left and Right change it
+  (hold to repeat; a held BP speeds up to x10, x100 and x1000, a held KI or Zeni to x10 and x100), L and R change the member (from the
+  Form row to a member who has none, the cursor goes to LV), Y gives the BP back to the game's own value for the level. The level goes from the character's first row to its cap
   (47 for Goku, Piccolo and Vegeta, 48 for Gohan, Krillin, Tien, Yamcha and Chiaotzu, 3 for Dende; Vegeta starts at 17; Nail, Tsumuri
   and Maima have no level table, so only their BP changes). A new level sets the max HP and KI and the EXP from the game's rows and fills
   HP and KI. The BP stops at 9 999 999. With a data pack whose `level_cap` is set (Free progression 0.4.0: 999) the levels of Goku, Gohan,
@@ -274,11 +275,33 @@ and **Tools**.
   level he gains gives the table's BP for that level plus 3000. The editor keeps the delta when you change the level, and it is in the BP
   itself, so Classic play keeps it too (Classic is the original and does the same add). A scene that assigns BP from a table (Piccolo's
   return, the Super Saiyan transformation) sets its own value, as in the original.
+- **KI.** The KI row sets the max KI and fills the KI to it, between 0 and 999 (or the table's value for the level when that is
+  higher, as on the level cap's curve); a max KI already past the cap is not raised (the refusal "KI stops at N."), and Left lowers it
+  one step at a time. Like the BP, the max KI is kept as a delta over the table's value for the level: a level change keeps the delta
+  and fills the KI (v1.0.1 set the max KI to the table's value), and the game's own level-up adds the table's rise without a cap, so a
+  max KI near 999 can level up past it. The delta is read back from the record each time, never stored: a delta cut at the cap does
+  not come back when the level goes down again. Back at the max KI and the level the slot was opened with, the KI is the one it was
+  opened with (a change undone is no change). Y gives the max KI and the KI back to the table's value (nothing for a member whose KI
+  was not full when the slot was opened; a member without a level table says "No table value for this level.").
+- **Zeni.** The slot's money (one value for the save, not a member's), 0 to 999. A zeni already past 999 (only a save changed by
+  another tool has one) is not raised, and Left takes it straight to 999; a write that does not touch the Zeni row keeps it as it
+  was. Y gives back the zeni the slot was opened with. It is written only when changed.
+- **Form.** Goku (Normal `00`, Kaioken `39`, Super Saiyan `3B`), Vegeta (Normal `50`, Super Saiyan `4B`) and Gohan (Normal `09`,
+  Super Saiyan 2 `3F`, shown as a preview) have a form row, the list a table by character id (the record's `+1C`; `FORMS` in
+  `crates/ssd-menus/src/saveedit.rs`). Left and Right walk the list one form at a time, without wrapping (at either end: "No more forms
+  this way."); a held key never strides more than one form. A unit off the list (a form the story set) shows "Story form", Gohan's `42` "Normal
+  (Namek)"; it is first in the walk and written back as it is when left alone. A form writes the record's unit (`+01`), class
+  (`+1B`) and defence (`+17`) as the game does on loading and after each battle; going back to the opened form restores the three
+  bytes. Gohan's `3F` gets the normal Gohan's defence (`1E`), as Enhanced mode's fix does on loading (the ROM's unit table has 0:
+  Classic mode loads it so and he falls to the first hit). Y gives back the form the slot was opened with. The form changes the
+  defence, the element and the techniques, not the level, HP, KI or BP; the story may set it back.
 - **Bag.** Left and Right change the count of the stack under the cursor (0 removes the stack, 99 is the top, key items are one at a
   time); X opens the picker of the 40 objects (Left and Right choose how many, L and R and Up and Down choose the object, A adds, Y
   goes back to 1, B returns); Y removes the whole stack. The Moon, the D.Radar, Gohan, the N.Toad and the Dragon Balls are story
   objects: adding or removing one asks first, with the cursor on Cancel.
-- **Finishing.** Start (or B, once something changed) asks "Write / Discard / Keep editing", with the cursor on Keep editing. Write
+- **Finishing.** Start (or B, once something changed) asks "Write / Discard / Keep editing", with the cursor on Keep editing; the
+  confirmation lists the members' level, BP, KI and form changes, the zeni and the bag (a member's line too wide goes on two lines,
+  and the members past the room are counted, "Party: N more members changed"). Write
   stores the slot as the game's Save does (mark, checksum, backup copy), and keeps the slot's bag, cheats, options and mod state linked
   to it; the slot gets the CHEATS badge. Nothing is written until then. The edit is made in the machine's battery save and flushed to
   `ssd.sav`.
@@ -1096,6 +1119,40 @@ the store has the same pixels; a map tile the store already has keeps its lossle
 the store's `index.json` by `id`: the fields the pack defines replace the store's and the store's own fields (descriptions,
 how the art was made) stay. With `--masks`, the outlines of `masks.bin` are written as PNGs for the keys the folder lacks.
 Run `hd-convert` and `hd-import` afterwards.
+
+    cargo run --release -p xtask -- hd-catalogue extract [--out DIR] [--observed LOG]
+    cargo run --release -p xtask -- hd-catalogue verify --art <art store> [--out DIR] [--identity FILE] [--check [--accept FILE]]
+    cargo run --release -p xtask -- hd-catalogue sheet [--out DIR]
+    cargo run --release -p xtask -- hd-catalogue redo [--out DIR]
+
+checks the HD art against the game, statically (`--out` defaults to `.work/catalogue`; everything written is derived
+from the game and stays there). `extract` decodes from the cached ROM every battle pose of every unit (the unit's
+poseset and palette, the pose's layout and graphics) and the two pictures of every face and object portrait set: the
+catalogue (`catalogue.json`: the unit names of the game, the pose keys the renderer finds art by, the keys facing the
+other way and upside down, where each comes from in the ROM) and the native pictures as indexed PNGs. It also says for
+each pose whether the game can show it (`used`, with its evidence): the pose numbers the animation scripts and a few
+fixed routines can set (`docs/re/data/battle-poses.md`, "Which poses are used"); `--observed` adds a log of the pose
+loads a replay made (lines `<replay> f<frame> B <unit> <pose> ...`) as evidence and reports a load the static set does
+not reach.
+
+`verify` finds for each entry the art the renderer would draw (`ssd_hd::resolve`, the lookup the renderer shares: the
+pose's key, its mirror image, the unit and palette choice, then the shape), recolours it as the renderer does when it
+was made for another palette, and writes `report.json` with a verdict per entry. Flags: `missing` (a used pose with no
+art), `shape` (the art's silhouette, shrunk to the native size, covers under 80% of the pose, which no art the
+generator accepted does; a portrait's light and dark do not follow the picture's), `colour` (the art as drawn is more
+than 95, in RGB, from the colours of its palette indexes on average), `identity` (the art is made for another
+character or another look of this one, or its description, fighter or prompt does not name who the entry is, by
+`tools/hd-identity.toml`), `label` (the art matches the pose by its pixels but its name says it was made for a unit that
+cannot draw them: the picture is right and the name is wrong) and `shared` (one art serves characters told apart, or
+looks told apart that are drawn in other colours; several units of one sprite sharing art is by design and is not
+flagged). Without `--check` it exits 0. With `--check` it exits 1 when any used entry has a flag that
+`tools/hd-catalogue-accept.toml` does not accept (an entry, its flags and a one-line reason; only false alarms that
+were looked at belong there, and an accepted flag that is no longer raised fails the check as stale). `sheet` writes
+`index.html` and its images, one row per flagged entry, the most suspicious first: the native picture, the art, the art
+shrunk to the native size as drawn, who the entry is and what the art says it is, used or unused, the flags and scores.
+`redo` writes `redo.json`: the used entries whose picture is wrong (another look, the wrong colours, a portrait described
+without a name), grouped by identity with a plain description of the character from the table, and apart those with no
+art.
 
     cargo run --release -p xtask -- hd-art refpal [--pack DIR] [--maps-dump DIR] [--out FILE] [replay|dir...]
     cargo run --release -p xtask -- hd-art diff --pack A --pack-b B --pack-c C [--every N] [replay|dir...]

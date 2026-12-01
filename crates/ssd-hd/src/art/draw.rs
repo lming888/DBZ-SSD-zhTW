@@ -66,6 +66,18 @@ pub(crate) fn draw_pictures(
     pixels: &[ArtPixel],
     images: &FxHashMap<(u32, u8), Arc<Image>>,
 ) -> u64 {
+    draw_pictures_where(rgba, scale, frame_width, pixels, images, |_| true)
+}
+
+/// [`draw_pictures`] for the pixels `keep` accepts only.
+pub(crate) fn draw_pictures_where(
+    rgba: &mut [u8],
+    scale: usize,
+    frame_width: usize,
+    pixels: &[ArtPixel],
+    images: &FxHashMap<(u32, u8), Arc<Image>>,
+    keep: impl Fn(&ArtPixel) -> bool + Sync,
+) -> u64 {
     let row_bytes = frame_width * scale * 4;
     let lines = pixels.len() / frame_width.max(1);
     rgba.par_chunks_mut(row_bytes * scale)
@@ -74,7 +86,7 @@ pub(crate) fn draw_pictures(
         .map(|(line, block)| {
             let mut drawn = 0_u64;
             for (x, pixel) in pixels[line * frame_width..][..frame_width].iter().enumerate() {
-                if pixel.picture == NO_PICTURE {
+                if pixel.picture == NO_PICTURE || !keep(pixel) {
                     continue;
                 }
                 let Some(image) = images.get(&(pixel.picture, pixel.row)) else { continue };
@@ -443,6 +455,19 @@ enum Cell {
     Draw { color: [u8; 3], plan: Plan, brightness: u8 },
 }
 
+/// Whether the frame shows any pixel of `pose` (the pixels [`cells`] counts: those of its own sprites, or of its BG
+/// tiles). A pose found in OAM may show none: the game turns the object layer off on the main screen (the purple flash
+/// at the end of Masenko) and the art of the pose draws nothing.
+pub(crate) fn shown(
+    pose: &Pose,
+    frame: &Frame,
+    pixels: &[ArtPixel],
+    x_offset: i32,
+    clip: (i32, i32, i32, i32),
+) -> bool {
+    cells(pose, frame, pixels, x_offset, clip).1 > 0
+}
+
 /// The pose's pixels in the frame: which of its silhouette the original showed, and which pixels
 /// next to it the art may grow into.
 fn cells(
@@ -791,6 +816,10 @@ fn cells_behind(
 /// picture, so the variant's margin shows past the sprites it grows from. The frame pixels it drew where a sprite of the
 /// pose's `priority` bits would be in front of what the frame shows are marked in `in_front` (by the pixel's index in the
 /// frame): the HD text does not paint a text cell's ground over them (see [`super::ArtState::uncover`]).
+///
+/// With `over_effects` (the picture of the Masenko's push, see `SUPER_GOHAN_PUSH` in `art.rs`) the picture is drawn in front
+/// of what the game draws over the fighter: over the pixels of the other sprites too, and every pixel it draws is marked
+/// in `in_front` but those of a BG over every layer (priority 0: a window), which still covers it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_variant(
     rgba: &mut [u8],
@@ -802,6 +831,7 @@ pub(crate) fn draw_variant(
     image: &Image,
     origin: (i32, i32),
     clip: (i32, i32, i32, i32),
+    over_effects: bool,
     in_front: &mut [bool],
 ) {
     let width = frame.width * scale;
@@ -823,10 +853,12 @@ pub(crate) fn draw_variant(
             else {
                 continue;
             };
-            if pixel.oam != NO_OBJECT && sprites >> pixel.oam & 1 == 0 {
+            let other_sprite = pixel.oam != NO_OBJECT && sprites >> pixel.oam & 1 == 0;
+            if other_sprite && !over_effects {
                 continue;
             }
-            if pixel.beaten_by(priority) {
+            let window = pixel.oam == NO_OBJECT && pixel.prio == 0;
+            if pixel.beaten_by(priority) || (over_effects && !window) {
                 in_front[index] = true;
             }
             let colour = shade(plain, pixel.brightness, [source[0], source[1], source[2]]);

@@ -6,10 +6,10 @@ screenshots of the same frame.
 
 The two PNGs are one frame of the game drawn twice by `xtask hd-art shots` (the same frame and game state, the same
 wide 16:9 view at 4x: once without the HD art pack, as the game draws it when there is no pack, and once with
-upstream v0.3.9's pack):
+upstream's pack; the pictures in installer/ui/hd were made with v0.3.9's, the launcher now downloads v0.3.17's):
 
     SSD_DATA_DIR=<a data folder with cache/rom/canonical.sfc> xtask make-replays
-    SSD_DATA_DIR=... xtask hd-art shots --pack <the installed v0.3.9 pack folder> --out <dir> \\
+    SSD_DATA_DIR=... xtask hd-art shots --pack <the installed pack folder> --out <dir> \\
         f8700=.work/replays/story-1.ssdreplay:8700
     -> <dir>/f8700-plain.png, <dir>/f8700-art.png
 

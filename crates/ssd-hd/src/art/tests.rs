@@ -2453,6 +2453,7 @@ fn the_kaioken_condition_is_the_bit_of_the_state_and_goku_in_a_party_record() {
         Conditions {
             kaioken: true,
             super_saiyan_goku: true,
+            super_saiyan_gohan: false,
             kaioken_on: true,
             ending_flight: false,
             ssj_lightning: None
@@ -2464,6 +2465,7 @@ fn the_kaioken_condition_is_the_bit_of_the_state_and_goku_in_a_party_record() {
         Conditions {
             kaioken: false,
             super_saiyan_goku: true,
+            super_saiyan_gohan: false,
             kaioken_on: false,
             ending_flight: false,
             ssj_lightning: None
@@ -2477,6 +2479,7 @@ fn the_kaioken_condition_is_the_bit_of_the_state_and_goku_in_a_party_record() {
         Conditions {
             kaioken: false,
             super_saiyan_goku: false,
+            super_saiyan_gohan: false,
             kaioken_on: true,
             ending_flight: false,
             ssj_lightning: None
@@ -2491,6 +2494,7 @@ fn the_kaioken_condition_is_the_bit_of_the_state_and_goku_in_a_party_record() {
         Conditions {
             kaioken: false,
             super_saiyan_goku: false,
+            super_saiyan_gohan: false,
             kaioken_on: true,
             ending_flight: false,
             ssj_lightning: None
@@ -2851,20 +2855,22 @@ fn a_pose_two_units_have_art_for_is_drawn_from_the_unit_made_for_its_exact_colou
 }
 
 #[test]
-fn a_pose_no_unit_has_art_for_its_exact_colours_is_drawn_from_the_unit_with_the_most_poses() {
+fn a_vegeta_pose_no_unit_has_art_for_its_exact_colours_is_drawn_from_the_unit_of_the_nearest_colours()
+ {
     let dir = tempfile::tempdir().unwrap();
     let (frame, pose) = fighter_log(40, 50);
-    // Neither palette is the game's green (the Super one is one step of a channel off): the unit
-    // with the most poses, as before
+    // Neither palette is the game's green (the Super one is one step of a channel off). Before upstream 0.3.16 the unit
+    // with the most poses (the normal Vegeta); with its `retain_by_palette`, Vegeta's two units are told by the nearest
+    // colours, the Super one's here
     let pack = vegeta_pack(&dir, &pose, [0, 0, 0], [0, 254, 0]);
     let mut renderer = Renderer::new();
     renderer.set_art(Some(pack));
     renderer.render_hd(&frame, options(4)).unwrap();
     let stats = renderer.art_stats();
     let fighter = stats.poses.iter().find(|p| p.fighter).unwrap();
-    // (both arts are recoloured to green here, so the drawn colour does not tell them apart)
-    assert_eq!(fighter.art, Some(0), "battle-vegeta-034: the unit with the most poses");
-    assert!(fighter.recoloured);
+    assert_eq!(fighter.art, Some(2), "battle-super-vegeta-000: the nearest colours");
+    // (one step of a channel off the pose's green is near enough to be drawn in its own colours)
+    assert!(!fighter.recoloured);
 }
 
 /// Vegeta's palette as the pack's art of his poses has it: the outline (1) and the hair (14, 15) black, colour 2 the
@@ -3731,6 +3737,331 @@ fn a_picture_of_the_variants_folder_of_another_size_or_none_leaves_the_packs_own
     }
 }
 
+/// Work RAM with `unit` at `+01` of party record `slot` (a member in use), the other records empty.
+fn wram_with_unit(slot: usize, unit: u8) -> Vec<u8> {
+    let mut wram = vec![0_u8; 0x20000];
+    wram[0x0B00 + 0x20 * slot] = 0xC0;
+    wram[0x0B00 + 0x20 * slot + 1] = unit;
+    wram
+}
+
+#[test]
+fn the_super_saiyan_gohan_condition_is_unit_3f_in_any_party_record_and_no_other_unit() {
+    let gohan = ssd_mod::pose::Condition::SuperSaiyanGohan;
+    let mut checked = 0;
+    for slot in 0..9 {
+        let on = Conditions::of_work_ram(&wram_with_unit(slot, 0x3F));
+        assert!(on.super_saiyan_gohan && on.holds(gohan), "3F in record {slot}");
+        assert!(!on.super_saiyan_goku && !on.kaioken, "3F is not Goku's: record {slot}");
+        // The normal Gohan, his story unit, Goku's and Vegeta's forms: no
+        for unit in [0x09, 0x42, 0x00, 0x39, 0x3B, 0x50, 0x4B, 0x3E, 0x66] {
+            let off = Conditions::of_work_ram(&wram_with_unit(slot, unit));
+            assert!(!off.super_saiyan_gohan && !off.holds(gohan), "{unit:02X} in record {slot}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+    assert!(!Conditions::of_work_ram(&[]).holds(gohan), "no work RAM says no");
+    assert!(!Conditions::default().holds(gohan));
+}
+
+/// The fighter of [`fighter_log`] as the pose `name` (blue art `art/o.png`, 64 x 64 art pixels), the pack's own `always`
+/// variant of it green (margin 2 game pixels) when `own` says so; and the same pack with the folder `overrides` whose
+/// `super-gohan\<name>.png` is red, `size` x `size` art pixels (104 is the fighter's 64 grown by 20 on each side).
+fn super_gohan_packs(
+    dir: &tempfile::TempDir,
+    overrides: &tempfile::TempDir,
+    pose: &Pose,
+    name: &str,
+    size: u32,
+    own: bool,
+) -> (Arc<Pack>, Arc<Pack>) {
+    write_png(&dir.path().join("art/o.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    let mut pack = pack_of(
+        dir.path(),
+        Vec::new(),
+        ArtIndex::new(
+            Vec::new(),
+            vec![Object { id: name.to_owned(), ..object(pose, "art/o.png", false) }],
+        ),
+    );
+    if own {
+        Arc::get_mut(&mut pack).unwrap().pose_art =
+            vec![flat_variant(dir, "own", name, ssd_mod::pose::Condition::Always, [0, 255, 0])];
+    }
+    let picture = overrides.path().join(crate::pack::SUPER_GOHAN_DIR).join(format!("{name}.png"));
+    write_png(&picture, size, size, |_, _| [255, 0, 0, 255]);
+    let overridden = Arc::new((*pack).clone().with_art_override(overrides.path()));
+    (pack, overridden)
+}
+
+#[test]
+fn a_picture_of_the_super_gohan_folder_is_drawn_over_its_box_and_a_margin_of_20_art_pixels_only_while_3f_is_in_the_party()
+ {
+    let (frame, pose) = fighter_log(40, 50);
+    let red = [255, 0, 0];
+    let drawn = |pack: &Arc<Pack>, conditions: Conditions| {
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::clone(pack)));
+        renderer.set_conditions(conditions);
+        renderer.render_hd(&frame, options(4)).unwrap()
+    };
+    let gohan_3f = Conditions::of_work_ram(&wram_with_unit(2, 0x3F));
+    let gohan_09 = Conditions::of_work_ram(&wram_with_unit(2, 0x09));
+    let mut checked = 0;
+    // Whatever pose the picture names: the 45 battle poses, those of the pack's 900s, the close-ups
+    for name in ["battle-gohan-000", "battle-gohan-909", "gallery-party-gohan-u102-002"] {
+        let (dir, overrides) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (pack, overridden) = super_gohan_packs(&dir, &overrides, &pose, name, 104, false);
+        // 3F: the 16 x 16 fighter at (40, 50) and 5 game pixels on each side, 35 to 60 and 45 to 70, in its own colours
+        let on = drawn(&overridden, gohan_3f);
+        assert_eq!(pixel(&on, 41 * 4 + 1, 51 * 4 + 1), red, "{name}: the sprite's pixels");
+        assert_eq!(pixel(&on, 35 * 4, 45 * 4), red, "{name}: the margin's first pixel");
+        assert_eq!(pixel(&on, 60 * 4 + 3, 70 * 4 + 3), red, "{name}: the margin's last pixel");
+        assert_ne!(
+            pixel(&on, 34 * 4 + 3, 50 * 4),
+            red,
+            "{name}: nothing past the margin on the left"
+        );
+        assert_ne!(pixel(&on, 40 * 4, 44 * 4 + 3), red, "{name}: nor above it");
+        // 09, and no one in the party: the frame of the pack without the folder, every pixel
+        for conditions in [gohan_09, Conditions::default()] {
+            let off = drawn(&overridden, conditions);
+            assert_eq!(pixel(&off, 41 * 4 + 1, 51 * 4 + 1), [0, 0, 255], "{name}: the pack's art");
+            assert!(off.rgba == drawn(&pack, conditions).rgba, "{name}: {conditions:?}");
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 3);
+}
+
+#[test]
+fn the_packs_own_always_variant_of_an_art_stays_for_09_and_gives_way_to_the_super_gohan_picture_for_3f()
+ {
+    let (frame, pose) = fighter_log(40, 50);
+    let (dir, overrides) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (pack, overridden) =
+        super_gohan_packs(&dir, &overrides, &pose, "battle-gohan-000", 104, true);
+    assert_eq!(overridden.pose_art.len(), 2, "the pack's own variant is kept beside the picture");
+    let drawn = |pack: &Arc<Pack>, conditions: Conditions| {
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::clone(pack)));
+        renderer.set_conditions(conditions);
+        renderer.render_hd(&frame, options(4)).unwrap()
+    };
+    let gohan_09 = Conditions::of_work_ram(&wram_with_unit(0, 0x09));
+    let off = drawn(&overridden, gohan_09);
+    assert_eq!(pixel(&off, 41 * 4 + 1, 51 * 4 + 1), [0, 255, 0], "the pack's own variant");
+    assert!(off.rgba == drawn(&pack, gohan_09).rgba, "09: as without the folder");
+    let on = drawn(&overridden, Conditions::of_work_ram(&wram_with_unit(0, 0x3F)));
+    assert_eq!(pixel(&on, 41 * 4 + 1, 51 * 4 + 1), [255, 0, 0], "3F: the folder's picture");
+}
+
+/// `frame` with the object layer off on the main screen on the lines up to `last` (1-based), the sprites still in OAM:
+/// what the game does in the purple flash at the end of Masenko (every line), where Gohan is not shown.
+fn objects_off_to(mut frame: FrameLog, last: u16) -> FrameLog {
+    for entry in frame.entries.iter_mut().filter(|entry| entry.scanline <= last) {
+        entry.regs.main_obj = false;
+    }
+    frame
+}
+
+/// The fighter of [`fighter_log`] as `battle-gohan-909` drawn by the pack whose own `always` variant of it is green (09),
+/// by the same pack with the `super-gohan\` picture of it, red (3F), and by the pack without the variant (its art only,
+/// blue), in `frame`: the pictures and the stats of the first.
+fn gohan_909_in(frame: &FrameLog) -> [(crate::HdFrame, crate::ArtStats); 3] {
+    let (dir, overrides) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_, pose) = fighter_log(40, 50);
+    let (pack, overridden) =
+        super_gohan_packs(&dir, &overrides, &pose, "battle-gohan-909", 104, true);
+    let art_only = Arc::new(Pack { pose_art: Vec::new(), ..(*pack).clone() });
+    let drawn = |pack: &Arc<Pack>, unit: u8| {
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::clone(pack)));
+        renderer.set_conditions(Conditions::of_work_ram(&wram_with_unit(0, unit)));
+        let hd = renderer.render_hd(frame, options(4)).unwrap();
+        (hd, renderer.art_stats())
+    };
+    [drawn(&pack, 0x09), drawn(&overridden, 0x3F), drawn(&art_only, 0x3F)]
+}
+
+#[test]
+fn a_pose_variant_draws_nothing_in_a_frame_that_shows_none_of_its_sprites_as_the_art_of_the_pose_does()
+ {
+    let (frame, _) = fighter_log(40, 50);
+    // Shown, each draws its picture over the sprite
+    let [(own, _), (folder, _), (art, _)] = gohan_909_in(&frame);
+    assert_eq!(pixel(&own, 41 * 4 + 1, 51 * 4 + 1), [0, 255, 0], "the pack's own variant");
+    assert_eq!(pixel(&folder, 41 * 4 + 1, 51 * 4 + 1), [255, 0, 0], "the super-gohan picture");
+    assert_eq!(pixel(&art, 41 * 4 + 1, 51 * 4 + 1), [0, 0, 255], "the pose's art");
+    // The flash: the pose is found in OAM and has art, but no pixel of the frame shows it. The pose's art draws
+    // nothing there, and neither variant draws anything (each drew its whole picture, Gohan in the flash)
+    let flash = objects_off_to(frame, 224);
+    let [(own, stats), (folder, _), (art, _)] = gohan_909_in(&flash);
+    let fighter = stats.poses.iter().find(|p| p.fighter && !p.field).expect("the pose is found");
+    assert!(fighter.matched && fighter.visible == 0, "found, with art, and not shown");
+    assert_ne!(pixel(&art, 41 * 4 + 1, 51 * 4 + 1), [0, 0, 255], "the pose's art is not drawn");
+    assert!(own.rgba == art.rgba, "09: every pixel as the pose's art draws it");
+    assert!(folder.rgba == art.rgba, "3F: every pixel as the pose's art draws it");
+}
+
+#[test]
+fn a_pose_variant_is_drawn_in_a_frame_that_shows_part_of_its_sprites() {
+    // The object layer off on the lines down to the fighter's middle: its lower half is shown, and its variant drawn
+    let (frame, _) = fighter_log(40, 50);
+    let half = objects_off_to(frame, 58);
+    let [(own, stats), (folder, _), (art, _)] = gohan_909_in(&half);
+    let fighter = stats.poses.iter().find(|p| p.fighter && !p.field).expect("the pose is found");
+    assert!(fighter.visible > 0, "part of it is shown");
+    assert_eq!(
+        pixel(&art, 41 * 4 + 1, 62 * 4 + 1),
+        [0, 0, 255],
+        "the pose's art, where it is shown"
+    );
+    assert_eq!(pixel(&own, 41 * 4 + 1, 62 * 4 + 1), [0, 255, 0], "09: the pack's own variant");
+    assert_eq!(pixel(&own, 57 * 4 + 3, 67 * 4 + 3), [0, 255, 0], "09: with its margin");
+    assert_eq!(pixel(&folder, 41 * 4 + 1, 62 * 4 + 1), [255, 0, 0], "3F: the super-gohan picture");
+}
+
+/// The fighter of [`fighter_log`] as `name` with the effect of [`with_effect`] in front of him (OAM entry 0, x 36 to 51 over
+/// his x 40 to 55, blue here), drawn by the pack with the `super-gohan\` picture of `name` (red, a margin of 5 game pixels:
+/// x 35 to 60), and with `own` the pack's own `always` variant of it (green), while `unit` is in the party: the ball of
+/// Gohan's Masenko, in front of his hands.
+fn super_gohan_behind_an_effect(name: &str, own: bool, unit: u8) -> crate::HdFrame {
+    let (frame, _) = fighter_log(40, 50);
+    let (mut frame, fighter, _) = with_effect(frame, true, &[2, 3, 18, 19]);
+    frame.cgram_start[0x80 + 4 * 16 + 3] = 0x7C00; // blue
+    let (dir, overrides) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (_, overridden) = super_gohan_packs(&dir, &overrides, &fighter, name, 104, own);
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(overridden));
+    renderer.set_conditions(Conditions::of_work_ram(&wram_with_unit(0, unit)));
+    renderer.render_hd(&frame, options(4)).unwrap()
+}
+
+#[test]
+fn the_super_gohan_picture_of_the_masenko_push_is_drawn_in_front_of_the_effect_the_game_draws_over_his_hands()
+ {
+    // `battle-gohan-909`, Gohan pushing his palms out: the game draws the Masenko's ball (sprites before his in OAM) over
+    // his hands. The picture's hands reach past the game's, into the ball: left out under its pixels they were cut into
+    // steps and squares. The picture is drawn over the effect; any other picture, and the pack's own variant of the push
+    // (the normal Gohan's), still leave the effect in front
+    let (red, blue, green) = ([255, 0, 0], [0, 0, 255], [0, 255, 0]);
+    let push = super_gohan_behind_an_effect("battle-gohan-909", false, 0x3F);
+    let other = super_gohan_behind_an_effect("battle-gohan-000", false, 0x3F);
+    let own_09 = super_gohan_behind_an_effect("battle-gohan-909", true, 0x09);
+    let at = |hd: &crate::HdFrame, x: usize, y: usize| pixel(hd, x * 4 + 2, y * 4 + 2);
+    assert_eq!(at(&push, 45, 58), red, "909: over the effect, on his sprite");
+    assert_eq!(at(&push, 37, 58), red, "909: over the effect, in the margin");
+    assert_eq!(at(&push, 54, 58), red, "909: where the game shows him");
+    assert_eq!(at(&other, 45, 58), blue, "another picture: the effect in front, on his sprite");
+    assert_eq!(at(&other, 37, 58), blue, "another picture: the effect in front, in the margin");
+    assert_eq!(at(&other, 54, 58), red, "another picture: where the game shows him");
+    assert_eq!(at(&own_09, 45, 58), blue, "09, the pack's own variant of 909: the effect in front");
+    assert_eq!(at(&own_09, 37, 58), blue, "09, the pack's own variant of 909: in the margin too");
+    assert_eq!(at(&own_09, 54, 58), green, "09, the pack's own variant: where the game shows him");
+}
+
+/// The fighter of [`fighter_log`] at (40, 50) under one row of BG3 cells of the font's space in white, screen rows 40 to
+/// 47 and x 32 to 63 (over the top rows of a margin of 5 game pixels, rows 45 to 47, not over his sprite). Of tile
+/// priority 1: in front of his priority-0 sprite but not of every layer (the white of the Masenko's blast, a BG in front of
+/// Gohan), or over every layer with `window` (a window).
+fn fighter_under_a_row_of_spaces(window: bool) -> FrameLog {
+    let (mut frame, _) = fighter_log(40, 50);
+    for entry in &mut frame.entries {
+        entry.regs.main_bg[2] = true;
+        entry.regs.bg_map_base[2] = 0x0800;
+        entry.regs.bg_char_base[2] = 0x2000;
+        entry.regs.mode_1_bg3_priority = window;
+    }
+    // Tile 1 of BG3's characters: colour 1 on every pixel (the font's space); tile 0 clear
+    for row in 0..8 {
+        frame.vram[0x2000 + 8 + row] = 0x00FF;
+    }
+    for column in 4..8 {
+        frame.vram[0x0800 + 5 * 32 + column] = 1 | 1 << 13;
+    }
+    frame.cgram_start[1] = 0x7FFF;
+    frame
+}
+
+#[test]
+fn the_super_gohan_picture_of_the_masenko_push_is_not_painted_over_by_blank_text_cells_of_a_layer_in_front_of_him()
+ {
+    // The Masenko's blast is white BG tiles in front of Gohan's sprite that the font reads as its blank glyph: the HD text
+    // filled those cells with their white after the art, square holes in the picture's hands. The push's picture keeps
+    // the cells it is drawn on, but a window over every layer still covers it; any other picture is covered as before
+    let (red, white) = ([255, 0, 0], [0xFF; 3]);
+    let (_, pose) = fighter_log(40, 50);
+    let drawn = |name: &str, window: bool| {
+        let (dir, overrides) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (_, overridden) = super_gohan_packs(&dir, &overrides, &pose, name, 104, false);
+        let gohan_3f = Conditions::of_work_ram(&wram_with_unit(0, 0x3F));
+        let frame = fighter_under_a_row_of_spaces(window);
+        let mut renderer = Renderer::new();
+        renderer.set_font(Some(space_font()));
+        renderer.set_art(Some(Arc::clone(&overridden)));
+        renderer.set_conditions(gohan_3f);
+        let hd = renderer.render_hd(&frame, options(4)).unwrap();
+        let mut wide = WideRenderer::new();
+        wide.set_font(Some(space_font()));
+        wide.set_art(Some(overridden));
+        wide.set_conditions(gohan_3f);
+        let options_wide = WideOptions { width: 372, hud: HudPlacement::Window };
+        let shown = wide
+            .render_hd(Rom(&[]), 0x02, None, &frame, options_wide, super::tests::options(4))
+            .unwrap();
+        (hd, shown.picture)
+    };
+    let at = |hd: &crate::HdFrame, x: usize, y: usize| pixel(hd, x * 4 + 2, y * 4 + 2);
+    let wide_at = |hd: &crate::HdFrame, x: usize, y: usize| pixel(hd, (58 + x) * 4 + 2, y * 4 + 2);
+    let (push, push_wide) = drawn("battle-gohan-909", false);
+    assert_eq!(at(&push, 45, 46), red, "909: the margin on a cell in front of him");
+    assert_eq!(at(&push, 36, 47), red, "909: its corner");
+    assert_eq!(at(&push, 45, 42), white, "909: the cells past the picture keep their white");
+    assert_eq!(wide_at(&push_wide, 45, 46), red, "909, wide: the margin on a cell in front of him");
+    assert_eq!(wide_at(&push_wide, 45, 42), white, "909, wide: past the picture");
+    let (window, window_wide) = drawn("battle-gohan-909", true);
+    assert_eq!(at(&window, 45, 46), white, "909 under a window over every layer: the window");
+    assert_eq!(wide_at(&window_wide, 45, 46), white, "909 under a window, wide: the window");
+    let (other, other_wide) = drawn("battle-gohan-000", false);
+    assert_eq!(at(&other, 45, 46), white, "another picture: the cell in front of him");
+    assert_eq!(wide_at(&other_wide, 45, 46), white, "another picture, wide");
+}
+
+#[test]
+fn a_picture_of_the_super_gohan_folder_of_another_size_or_none_leaves_the_pack_as_it_was() {
+    let (frame, pose) = fighter_log(40, 50);
+    let gohan_3f = Conditions::of_work_ram(&wram_with_unit(0, 0x3F));
+    let drawn = |pack: &Arc<Pack>| {
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::clone(pack)));
+        renderer.set_conditions(gohan_3f);
+        renderer.render_hd(&frame, options(4)).unwrap()
+    };
+    // 64 x 64 (no margin) and 216 x 216 (the variants folder's 76): left out, the pack's art is drawn for 3F too
+    for size in [64, 216] {
+        let (dir, overrides) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (pack, overridden) =
+            super_gohan_packs(&dir, &overrides, &pose, "battle-gohan-000", size, false);
+        assert_eq!(overridden.pose_art, pack.pose_art, "{size}");
+        assert!(drawn(&overridden).rgba == drawn(&pack).rgba, "{size}");
+    }
+    // An empty folder, no folder, no data folder at all
+    let (dir, overrides) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (pack, _) = super_gohan_packs(&dir, &overrides, &pose, "battle-gohan-000", 104, false);
+    let sub = overrides.path().join(crate::pack::SUPER_GOHAN_DIR);
+    std::fs::remove_file(sub.join("battle-gohan-000.png")).unwrap();
+    let empty = Arc::new((*pack).clone().with_art_override(overrides.path()));
+    std::fs::remove_dir(&sub).unwrap();
+    let none = Arc::new((*pack).clone().with_art_override(overrides.path()));
+    let absent = Arc::new((*pack).clone().with_art_override(&overrides.path().join("absent")));
+    for other in [&empty, &none, &absent] {
+        assert_eq!(other.pose_art, pack.pose_art);
+        assert!(drawn(other).rgba == drawn(&pack).rgba, "every pixel as without the folder");
+    }
+}
+
 /// The pose of [`fighter_log`] as a pose of Super Vegeta the pack has only Vegeta's art for (patch 0049): `name`, blue,
 /// in `vegeta` (his palette as the art has it); Super Vegeta's palette is known from the art of another pose
 /// (`battle-super-vegeta-000`, and his arm `battle-super-vegeta-001`, no hair), and `art-override\super-vegeta\` holds a
@@ -3914,6 +4245,116 @@ fn super_vegeta_s_keyed_picture_of_a_pose_of_no_art_is_drawn_in_his_colours_and_
     let (_, art, _, other) = drawn_fighter(&with, &frame);
     assert_eq!(art, None, "not his palette: the game's sprite");
     assert_eq!(other, drawn_fighter(&pack, &frame).3, "other colours: as without the folder");
+}
+
+#[test]
+fn super_vegeta_s_keyed_picture_of_a_pose_the_pack_has_art_for_is_drawn_in_his_colours_and_vegeta_keeps_the_pack_s_art()
+ {
+    // The pack 0.3.17 has art for the poses of Super Vegeta's back to Goku's Kamehameha that 0.3.9 had none for: Vegeta's
+    // (`battle-vegeta-90x`, black hair) and its own Super Vegeta's (`gallery-enemy-vegeta-u75-91x`, golden hair, the
+    // pads), for the pose's key or its mirror image's. `art-override\super-vegeta\key-<key>.png` is drawn in Super
+    // Vegeta's colours over both; in Vegeta's the pack's Vegeta is drawn, and in any other colours the frame is as
+    // without the folder. A pack with no art for the pose draws the picture in his colours and the game's sprite in
+    // Vegeta's, as before
+    let (yellow, orange) = (poses::rgb555(0x03FF), poses::rgb555(0x11DF));
+    let (frame, pose) = fighter_log(40, 50);
+    // the same fighter with the two left columns of its top left character transparent: its mirror image is another pose
+    let (mut asymmetric, _) = fighter_log(40, 50);
+    for row in 0..8 {
+        asymmetric.vram[row] = 0x3F00;
+    }
+    let sprites = poses::sprites(&asymmetric);
+    let found: Vec<Pose> =
+        poses::poses(&asymmetric, &sprites).into_iter().filter(|pose| !pose.field).collect();
+    let turned = found.into_iter().find(|pose| pose.fighter).unwrap();
+    let mirror = turned.mirror_key().filter(|&key| key != turned.key).expect("an asymmetric pose");
+    // (frame, its fighter, the key of the pack's art for it, whether that art is drawn mirrored, the pack's art)
+    for (mut frame, pose, key, mirrored, with_art) in [
+        (frame.clone(), pose.clone(), pose.key, false, true),
+        (asymmetric.clone(), turned.clone(), mirror, true, true),
+        (frame, pose, 0, false, false),
+    ] {
+        let case = format!("key {:016X} mirrored {mirrored} art {with_art}", pose.key);
+        let dir = tempfile::tempdir().unwrap();
+        let overrides = tempfile::tempdir().unwrap();
+        write_png(&dir.path().join("art/vegeta.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+        write_png(&dir.path().join("art/u75.png"), 64, 64, |_, _| [255, 255, 0, 255]);
+        let name = format!("super-vegeta/key-{:016x}", pose.key);
+        write_png(&overrides.path().join(format!("{name}.png")), 64, 64, |_, _| [255, 0, 255, 255]);
+        let pixels: String = pose
+            .arr
+            .chunks(pose.w)
+            .map(|row| {
+                row.iter().map(|&c| char::from_digit(u32::from(c), 16).unwrap()).collect::<String>()
+                    + "\n"
+            })
+            .collect();
+        std::fs::write(overrides.path().join(format!("{name}.txt")), pixels).unwrap();
+        let super_vegeta = Object {
+            id: "battle-super-vegeta-000".to_owned(),
+            key: pose.key ^ 1,
+            palette: vegeta_palette(Some((yellow, orange))),
+            width: 8,
+            height: 8,
+            ..object(&pose, "art/vegeta.png", false)
+        };
+        let mut objects = vec![super_vegeta];
+        if with_art {
+            objects.push(Object {
+                id: "battle-vegeta-905".to_owned(),
+                key,
+                palette: vegeta_palette(None),
+                ..object(&pose, "art/vegeta.png", false)
+            });
+            objects.push(Object {
+                id: "gallery-enemy-vegeta-u75-912".to_owned(),
+                key,
+                palette: vegeta_palette(Some((yellow, orange))),
+                ..object(&pose, "art/u75.png", false)
+            });
+        }
+        let pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), objects));
+        let with = Arc::new((*pack).clone().with_art_override(overrides.path()));
+        let picture = pack.art.objects().len() as u32;
+        assert_eq!(with.art.objects().len() as u32, picture + 1, "{case}: the pose added");
+        assert_eq!(
+            with.art.objects()[picture as usize].id,
+            format!("key-{:016x}@super-vegeta", pose.key),
+            "{case}"
+        );
+        // Vegeta's colours (black hair): the pack's art of Vegeta (or the game's sprite), as without the folder
+        let (colour, art, _, vegeta) = drawn_fighter(&with, &frame);
+        if with_art {
+            assert_eq!((colour, art), ([0, 0, 255], Some(1)), "{case}: Vegeta's art");
+        } else {
+            assert_eq!((colour, art), ([0, 255, 0], None), "{case}: the game's sprite");
+        }
+        assert_eq!(vegeta, drawn_fighter(&pack, &frame).3, "{case}: Vegeta as without the folder");
+        // Super Vegeta's: the picture, in its own colours, not mirrored (it is of the pose's own pixels); without the
+        // folder the pack's Super Vegeta (or the game's sprite)
+        super_vegeta_colours(&mut frame);
+        let (colour, art, recoloured, _) = drawn_fighter(&with, &frame);
+        assert_eq!(
+            (colour, art, recoloured),
+            ([255, 0, 255], Some(picture), false),
+            "{case}: Super Vegeta: the picture"
+        );
+        let without = drawn_fighter(&pack, &frame);
+        if with_art {
+            assert_eq!((without.0, without.1), ([255, 255, 0], Some(2)), "{case}: u75");
+        } else {
+            assert_eq!(without.1, None, "{case}: without the folder: the game's sprite");
+        }
+        // Two other colours of hair: as without the folder
+        frame.cgram_start[0x80 + 16 + 15] = 0x7C00; // blue
+        let (_, art, _, other) = drawn_fighter(&with, &frame);
+        assert_ne!(art, Some(picture), "{case}: not his palette");
+        assert_eq!(
+            other,
+            drawn_fighter(&pack, &frame).3,
+            "{case}: other colours as without the folder"
+        );
+    }
 }
 
 #[test]
@@ -5240,4 +5681,158 @@ fn goku_s_picture_of_the_ending_folder_is_drawn_in_the_ending_flight_only() {
             "{what}: as without the folder"
         );
     }
+}
+
+/// The face of `banded_log` (four characters, palette 4) with a speed line of the same palette beside it: a small
+/// sprite of one colour. Both are one cluster.
+fn portrait_and_speed_line_log(x: u8, y: u8) -> (FrameLog, Pose) {
+    let (mut log, _) = banded_log(x, y, [0x03FF, 0x7FE0, 0x7C1F]);
+    log.oam_low[4] = x + 18;
+    log.oam_low[5] = y + 4;
+    log.oam_low[6] = 32;
+    log.oam_low[7] = 4 << 1;
+    for row in 0..8 {
+        log.vram[32 * 16 + row] = 0x00FF;
+    }
+    let sprites = poses::sprites(&log);
+    let poses: Vec<Pose> =
+        poses::poses(&log, &sprites).into_iter().filter(|pose| !pose.field).collect();
+    assert_eq!(poses.len(), 1, "the face and the line are one cluster");
+    assert_eq!(poses[0].sprites.count_ones(), 2);
+    (log, poses.into_iter().next().unwrap())
+}
+
+/// A pack whose picture is the face of `frame` (its first four characters, green) and whose art for `pose` is red.
+fn face_and_cluster_pack(dir: &std::path::Path, frame: &FrameLog, pose: &Pose) -> Arc<Pack> {
+    write_png(&dir.join("art/c.png"), pose.w as u32 * 4, pose.h as u32 * 4, |_, _| {
+        [200, 40, 40, 255]
+    });
+    write_png(&dir.join("art/p.png"), 128, 128, |_, _| [20, 200, 20, 255]);
+    let chars: Vec<[u16; 16]> = [0_usize, 1, 16, 17]
+        .iter()
+        .map(|&tile| std::array::from_fn(|word| frame.vram[tile * 16 + word]))
+        .collect();
+    let asset = Asset {
+        id: "portrait/16:8000/4bpp".to_owned(),
+        bpp: 4,
+        mode: Mode::Indexed,
+        columns: 16,
+        keys: chars.iter().map(|c| word_key(c)).collect(),
+        art: String::new(),
+    };
+    let picture = Picture {
+        name: "face".to_owned(),
+        asset: asset.id.clone(),
+        tiles: std::array::from_fn(|n| n as u16),
+        palette: Palette::default(),
+        art: "art/p.png".to_owned(),
+    };
+    pack_of(dir, vec![asset], ArtIndex::new(vec![picture], vec![object(pose, "art/c.png", false)]))
+}
+
+#[test]
+fn a_portrait_beside_a_sprite_of_its_palette_is_drawn_from_its_picture_not_from_the_clusters_art() {
+    let dir = tempfile::tempdir().unwrap();
+    let (frame, pose) = portrait_and_speed_line_log(40, 50);
+    let pack = face_and_cluster_pack(dir.path(), &frame, &pose);
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+    let stat = &renderer.art_stats().poses[0];
+    assert!(stat.matched && stat.source == crate::ArtSource::Exact, "the cluster has exact art");
+    // The face's pixels are the picture's (green), the speed line's the cluster's art (red)
+    let face = pixel(&drawn, 41 * 4 + 1, 59 * 4 + 1);
+    assert_eq!(face, [20, 200, 20], "the portrait: {face:?}");
+    let line = pixel(&drawn, 60 * 4 + 1, 57 * 4 + 1);
+    assert_eq!(line, [200, 40, 40], "the speed line: {line:?}");
+}
+
+#[test]
+fn a_cluster_that_is_all_portrait_keeps_the_art_of_its_exact_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let (frame, pose) = banded_log(40, 50, [0x03FF, 0x7FE0, 0x7C1F]);
+    let pack = face_and_cluster_pack(dir.path(), &frame, &pose);
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+    assert!(renderer.art_stats().poses[0].matched, "the cluster has exact art");
+    assert_eq!(pixel(&drawn, 41 * 4 + 1, 59 * 4 + 1), [200, 40, 40], "drawn as it was");
+}
+
+#[test]
+fn a_super_saiyan_unit_is_drawn_when_its_art_was_made_in_the_colours_the_game_draws_the_pose_in() {
+    let dir = tempfile::tempdir().unwrap();
+    // The 16 x 16 fighter of `fighter_log` has green for its colour 2. The normal unit's art for its pixels was made
+    // with that colour red (blue art), the Super Saiyan unit's with it green (red art). The normal unit has a second
+    // pose, so it is the unit with the most poses: the one the pose was drawn from whatever its colours.
+    let (frame, pose) = fighter_log(40, 50);
+    write_png(&dir.path().join("art/normal.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("art/super.png"), 64, 64, |_, _| [255, 0, 0, 255]);
+    write_png(&dir.path().join("art/other.png"), 64, 64, |_, _| [0, 255, 0, 255]);
+    let made_in = |colour: [u8; 3]| {
+        let mut palette = Palette { mask: 0b100, ..Palette::default() };
+        palette.colors[2] = colour;
+        palette
+    };
+    let green = poses::rgb555(0x03E0);
+    let unit = |id: &str, key: u64, art: &str, palette: Palette| Object {
+        id: id.to_owned(),
+        key,
+        palette,
+        ..object(&pose, art, false)
+    };
+    let (x, y) = (41 * 4 + 1, 51 * 4 + 1);
+    let drawn = |objects: Vec<Object>| {
+        let pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), objects));
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(pack));
+        pixel(&renderer.render_hd(&frame, options(4)).unwrap(), x, y)
+    };
+    let objects = |normal: [u8; 3], super_saiyan: [u8; 3]| {
+        vec![
+            unit("battle-vegeta-000", pose.key, "art/normal.png", made_in(normal)),
+            unit("battle-vegeta-001", pose.key ^ 1, "art/other.png", made_in(normal)),
+            unit("battle-super-vegeta-000", pose.key, "art/super.png", made_in(super_saiyan)),
+        ]
+    };
+    assert_eq!(
+        drawn(objects([200, 10, 10], green)),
+        [255, 0, 0],
+        "the colours of the Super Saiyan art"
+    );
+    assert_eq!(drawn(objects(green, [200, 10, 10])), [0, 0, 255], "the colours of the normal art");
+    assert_eq!(drawn(objects(green, green)), [0, 0, 255], "a tie goes to the normal unit");
+    // The close-ups of the special attacks: the enemy Vegeta's units, `u15` normal and `u75` (the game's unit `$4B`) Super Saiyan
+    let close_up = |normal: [u8; 3], super_saiyan: [u8; 3]| {
+        vec![
+            unit("gallery-enemy-vegeta-u15-000", pose.key, "art/normal.png", made_in(normal)),
+            unit("gallery-enemy-vegeta-u15-001", pose.key ^ 1, "art/other.png", made_in(normal)),
+            unit("gallery-enemy-vegeta-u75-000", pose.key, "art/super.png", made_in(super_saiyan)),
+        ]
+    };
+    assert_eq!(drawn(close_up([200, 10, 10], green)), [255, 0, 0], "the Super Saiyan close-up");
+    assert_eq!(drawn(close_up(green, [200, 10, 10])), [0, 0, 255], "the normal close-up");
+    // Units that are not Vegeta's are left to the unit with the most poses, whatever their colours (the art of the
+    // Goku unit is drawn recoloured here, in the colours of the pose: it is not the other unit's red). On this branch a
+    // unit made for exactly the colours of the pose wins for any character (patch 0019, tested above), so the Saibaman's
+    // art here is made for colours near the pose's, not the pose's own.
+    let near_green = [0, 250, 0];
+    let others = vec![
+        unit("battle-goku-000", pose.key, "art/normal.png", made_in([200, 10, 10])),
+        unit("battle-goku-001", pose.key ^ 1, "art/other.png", made_in([200, 10, 10])),
+        unit("battle-saibaman-000", pose.key, "art/super.png", made_in(near_green)),
+    ];
+    assert_ne!(drawn(others), [255, 0, 0], "only Vegeta's units are told by their colours");
+    // Art with no palette to compare keeps the unit with the most poses (the Super Saiyan art made for colours near the
+    // pose's, not its own: on this branch a unit made for exactly them wins, patch 0019)
+    let blind = vec![
+        unit("battle-vegeta-000", pose.key, "art/normal.png", Palette::default()),
+        unit("battle-vegeta-001", pose.key ^ 1, "art/other.png", Palette::default()),
+        unit("battle-super-vegeta-000", pose.key, "art/super.png", made_in(near_green)),
+    ];
+    assert_eq!(
+        drawn(blind),
+        [0, 0, 255],
+        "no palette on the normal art: the unit with the most poses"
+    );
 }

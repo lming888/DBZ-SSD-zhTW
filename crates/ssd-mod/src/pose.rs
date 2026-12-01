@@ -12,8 +12,8 @@
 //! A variant is HD only: the Enhanced picture draws it (`ssd-hd`), over the box of the object's picture grown by the margin.
 //! The pack holds no code. Its file is not needed by the checks: a variant whose file is missing is not drawn.
 //!
-//! An object may have one variant for each condition. When more than one holds, a specific condition (`kaioken`) is drawn
-//! before `always` (see [`drawn`]).
+//! An object may have one variant for each condition. When more than one holds, a specific condition (`kaioken`,
+//! `super_saiyan_gohan`) is drawn before `always` (see [`drawn`]).
 
 use crate::manifest::PoseVariantEntry;
 
@@ -23,14 +23,20 @@ pub enum Condition {
     /// The Kaioken of the Super Saiyan Goku is on: `$0C36` bit 7 is set, and a party record (`$0B00 + 0x20 * k`, for the
     /// nine records) has unit `$3B` at `+01` (`docs/re/data/kaioken-bp.md`, section 4).
     Kaioken,
+    /// Super Saiyan 2 Gohan is in the party: a party record (`$0B00 + 0x20 * k`, for the nine records) has unit `$3F` at
+    /// `+01`. The normal Gohan (`$09`) and the same art drawn for him are not changed.
+    SuperSaiyanGohan,
     /// Every frame: the variant is drawn whenever the renderer draws its object, unless a variant of the same object for a
     /// specific condition holds.
     Always,
 }
 
 /// The names of the conditions, each with its condition.
-const NAMES: &[(&str, Condition)] =
-    &[("kaioken", Condition::Kaioken), ("always", Condition::Always)];
+const NAMES: &[(&str, Condition)] = &[
+    ("kaioken", Condition::Kaioken),
+    ("super_saiyan_gohan", Condition::SuperSaiyanGohan),
+    ("always", Condition::Always),
+];
 
 impl Condition {
     /// The condition a manifest names by `name`, or `None` for a name the game does not have.
@@ -111,6 +117,26 @@ mod tests {
                 && refused.contains("kaioken")
                 && refused.contains("always"),
             "{refused}"
+        );
+    }
+
+    #[test]
+    fn super_saiyan_gohan_is_a_condition_of_its_own_and_drawn_before_always() {
+        assert_eq!(Condition::from_name("super_saiyan_gohan"), Some(Condition::SuperSaiyanGohan));
+        assert_eq!(Condition::from_name("Super_Saiyan_Gohan"), None, "the names are lower case");
+        assert_eq!(
+            Condition::from_name("super_saiyan_goku"),
+            None,
+            "a name the game does not have"
+        );
+        assert!(Condition::SuperSaiyanGohan.is_specific());
+        assert_eq!(refusal(&entry("super_saiyan_gohan", 20)), None, "a margin of 20 art pixels");
+        let refused = refusal(&entry("ssj2", 20)).unwrap();
+        assert!(refused.contains("`ssj2`") && refused.contains("super_saiyan_gohan"), "{refused}");
+        assert_eq!(
+            drawn([Condition::Always, Condition::SuperSaiyanGohan]),
+            Some(1),
+            "3F's variant wins while it holds"
         );
     }
 

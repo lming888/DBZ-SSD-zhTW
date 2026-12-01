@@ -19,6 +19,7 @@ Order	排序
 Save	存檔
 Text	速度
 Items	卡牌
+Ally cards	援助卡牌
 Use	使用
 Drop	丟棄
 This cannot be dropped.	不能丟掉！
@@ -76,8 +77,35 @@ The file cannot be opened: {}	無法開啟檔案：{}
 This file is too big to be a data pack.	這個檔案太大，不可能是資料包。
 PLA.	速度
 KI-USE	ＫＩ消耗
+LV {}  ·  not in the party	ＬＶ {}  ·  不在隊伍中
+Party: {} LV {} > {} (BP {} > {}) (KI {} > {})	隊伍：{} ＬＶ {} > {}（ＢＰ {} > {}）（ＫＩ {} > {}）
+Party: {} LV {} > {} (KI {} > {})	隊伍：{} ＬＶ {} > {}（ＫＩ {} > {}）
+Party: {} (BP {} > {}) (KI {} > {})	隊伍：{}（ＢＰ {} > {}）（ＫＩ {} > {}）
+Party: {} (KI {} > {})	隊伍：{}（ＫＩ {} > {}）
+Form: {} ({} > {})	型態：{}（{} > {}）
+Party: 1 more member changed	隊伍：另有 1 名隊員有變更
+Party: 1 member changed	隊伍：1 名隊員有變更
+Zeni: {} > {}	金錢：{} > {}
+KI stops at {}.	ＫＩ 上限是 {}。
+KI starts at {}.	ＫＩ 下限是 {}。
+Zeni stops at {}.	金錢上限是 {}。
+Zeni starts at {}.	金錢下限是 {}。
+Not in the party	不在隊伍中
+Form	型態
+Kaioken	界王拳
+Super Saiyan	超級賽亞人
+Story form	劇情型態
+Moves and stats change; story may undo.	招式與強弱會跟著變，劇情可能改回。
+No more forms this way.	這個方向沒有其他型態。
+Super Saiyan 2	超級賽亞人2
+Normal (Namek)	一般（那美克星）
+Preview: art and balance are not final.	預覽：戰鬥圖與強弱還在調整。
+Form, preview	型態，預覽
+was {}, preview	原為 {}，預覽
+shared by the whole slot	整個存檔欄共用
+ (KI {} > {})	 （ＫＩ {} > {}）
 
-# 679 rows are first-pass translations and may be revised.
+# 680 rows are first-pass translations and may be revised.
 Talk to the person ahead.	和前面的人交談。
 Search the ground nearby.	調查附近的地面。
 Take off and fly the map.	起飛，在地圖上飛行。
@@ -672,6 +700,7 @@ Party: {} LV {} > {} (BP {} > {})	隊伍：{} ＬＶ {} > {}（ＢＰ {} > {}）
 Party: {} LV {} > {}	隊伍：{} ＬＶ {} > {}
 Party: {} (BP {} > {})	隊伍：{}（ＢＰ {} > {}）
 Party: {} more members changed	隊伍：另有 {} 名隊員有變更
+Party: {} members changed	隊伍：{} 名隊員有變更
 Party: {}	隊伍：{}
 Bag full: {} of {} {} added.	背包已滿：只加入 {}／{} 張{}。
 Bag: {}	背包：{}

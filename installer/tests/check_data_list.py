@@ -51,6 +51,7 @@ NOT_LISTED = {
     "ending-goku": "save\\art-override\\ 裡",
     "variants": "save\\art-override\\ 裡",
     "ssj-lightning": "save\\art-override\\ 裡",
+    "super-gohan": "save\\art-override\\ 裡",
     "mode7": "save\\art-override\\ 裡",
     "palette.txt": "save\\art-override\\mode7\\ 裡",
     "replace": "save\\art-override\\mode7\\ 裡",
@@ -68,7 +69,7 @@ NOT_LISTED = {
     "dbz-ssd-recompiled": "%LOCALAPPDATA%\\dbz-ssd-recompiled：上游原版遊戲的資料夾，不刪（存檔已由啟動器搬進 save\\）",
     "language-settled": "Android 版的語言標記（crates/ssd-app/src/language_pick.rs SETTLED_MARK）：只在 Android 的資料夾，Windows 資料夾不會有",
     # constants that only look like names
-    "0EF46E0B": "不是檔名：HD 美術包的摘要值（main.rs HD_PACK_DIGEST）",
+    "0F3E63A6": "不是檔名：HD 美術包的摘要值（main.rs HD_PACK_DIGEST）",
     "2": "不是檔名：HD 美術包的修訂號（main.rs HD_PACK_REVISION）",
     "github.com": "不是檔名：允許的下載網域（update_manifest.rs）",
     "objects.githubusercontent.com": "不是檔名：允許的下載網域（update_manifest.rs）",

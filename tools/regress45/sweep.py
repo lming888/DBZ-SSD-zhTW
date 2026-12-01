@@ -42,7 +42,7 @@ REPO = HERE.parent.parent
 ZH = REPO / 'translations/zh-tw/zh-tw.tsv'
 EMPTY = HERE / 'empty.tsv'
 FONT = REPO / 'translations/zh-tw/fonts/LXGWWenKaiTC-Regular.ttf'
-PACK = Path('pc039/hd/A8CF4F2A/1')
+PACK = Path('pc0317/hd/A8CF4F2A/1')
 
 
 def parse_args():

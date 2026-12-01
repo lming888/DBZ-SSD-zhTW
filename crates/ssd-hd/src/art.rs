@@ -28,6 +28,7 @@ pub(crate) mod poses;
 mod reader;
 mod recolour;
 mod resample;
+pub mod resolve;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -105,9 +106,6 @@ pub enum ArtSource {
     Held,
 }
 
-/// The fewest opaque pixels of a pose found by its shape.
-const SHAPE_MIN_OPAQUE: usize = 150;
-
 /// The share (per mille) of a pose's opaque pixels with no neighbour left or right from which a pose
 /// is a stripy fade-in, which the capture left out and may be part of a pose of the index.
 const STRIPY_PARTIAL: u32 = 200;
@@ -132,10 +130,10 @@ const OBJECT_CACHE: usize = 256;
 /// Pictures of a layer's art whose colours are numbered and kept (see [`ArtState::numbered_colours`]).
 const NUMBERED_PICTURES: usize = 16;
 
-/// The picture of the pose variant an object is drawn from (see [`ArtState::pose_variant`]): with its margin, asked of
-/// the reading thread and not read yet, or none.
+/// The picture of the pose variant an object is drawn from (see [`ArtState::pose_variant`]): with its margin and the
+/// condition of the variant chosen, asked of the reading thread and not read yet, or none.
 enum VariantArt {
-    Drawn(Arc<Image>, i32),
+    Drawn(Arc<Image>, i32, ssd_mod::pose::Condition),
     Asked,
     None,
 }
@@ -572,6 +570,14 @@ const RECORD_STRIDE: usize = 0x20;
 const PARTY_SLOTS: usize = 9;
 /// The unit of Super Saiyan Goku.
 const SUPER_SAIYAN_GOKU: u8 = 0x3B;
+/// The unit of Super Saiyan 2 Gohan (the normal Gohan is `$09`): his pictures of `art-override\super-gohan\` are drawn
+/// while a party record has it (`ssd_mod::pose::Condition::SuperSaiyanGohan`).
+const SUPER_SAIYAN_GOHAN: u8 = 0x3F;
+/// Gohan pushing his palms out, the Masenko: the art whose picture of `art-override\super-gohan\` is drawn in front of the
+/// effects the game draws over him (see [`draw::draw_variant`]). The game draws the Masenko's ball (sprites before his in
+/// OAM) and then its blast (white BG tiles in front of his sprites) over his hands; the picture's hands reach past the
+/// game's into them, and were cut along the ball's pixels and the blast's cells (which the HD text fills with their white).
+const SUPER_GOHAN_PUSH: &str = "battle-gohan-909";
 /// `game_mode` (`$24`, bit 7 aside): what the main loop runs, `$11` the ending (`docs/re/data/scenes.md`).
 const GAME_MODE: usize = 0x0024;
 const ENDING_MODE: u8 = 0x11;
@@ -587,6 +593,11 @@ const ENDING_PARTY: usize = 0x0082;
 const ENDING_VEGETA: u8 = 0x80;
 /// The mark of a unit of Goku's art in the index (`battle-goku-NNN`, `gallery-party-goku-u00-NNN`, see [`ArtState::unit_of`]).
 pub(crate) const GOKU_MARK: &str = "goku";
+/// The mark of the units of Vegeta's art in the index (`battle-vegeta-NNN`, `gallery-enemy-vegeta-u15-NNN`).
+const VEGETA_MARK: &str = "vegeta";
+/// The marks of the units of Super Saiyan Vegeta's art: the battle poses (`battle-super-vegeta-NNN`) and the close-ups
+/// of the special attacks, of the game's unit `$4B` (`gallery-enemy-vegeta-u75-NNN`, `gallery-party-vegeta-u75-NNN`).
+const SUPER_VEGETA_MARKS: [&str; 2] = ["super-vegeta", "vegeta-u75"];
 /// The mark of a unit of Super Saiyan Goku's art (`battle-goku-ssj-NNN`, `gallery-party-goku-ssj-NNN`).
 pub(crate) const SUPER_SAIYAN_GOKU_MARK: &str = "goku-ssj";
 /// The mark of the art of Super Vegeta's battle poses in the index (`battle-super-vegeta-NNN`): its palettes are the
@@ -634,12 +645,14 @@ const ENDING_SPACE_VEGETA: u64 = 0xAA5F_9D99_2371_E593;
 
 /// The conditions a pack's pose variants name (`[[pose_variant]]`, `ssd_mod::pose::Condition`), as the game's work RAM of a
 /// frame shows them. The Enhanced picture draws a variant only while its condition holds. `super_saiyan_goku` is the party
-/// record of Super Saiyan Goku (see [`ArtState::unit_for`]); `ending_flight` the ending's flight with Gohan on screen
+/// record of Super Saiyan Goku (see [`ArtState::unit_for`]); `super_saiyan_gohan` the party record of Super Saiyan 2 Gohan
+/// (unit `$3F`, the pictures of `art-override\super-gohan\`); `ending_flight` the ending's flight with Gohan on screen
 /// (see [`ArtState::ending_goku`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Conditions {
     kaioken: bool,
     super_saiyan_goku: bool,
+    super_saiyan_gohan: bool,
     /// The Kaioken is on (`$0C36` bit 7) or its multiplier is in use (`$01EF`), whatever the party: the normal Goku using
     /// it (see [`ArtState::recolourable`], patch 0050). The multiplier is left after the Kaioken ends, so it counts only
     /// outside Goku's Super Saiyan transformation and while no party record is Super Saiyan Goku (see
@@ -655,7 +668,8 @@ pub struct Conditions {
 
 impl Conditions {
     /// The conditions of the work RAM `wram` (the 128 KiB of `$7E` and `$7F`): the Kaioken is on (`$0C36` bit 7), a party
-    /// record has Super Saiyan Goku's unit (`$3B`), and the ending's flight is on screen: game mode `$11`, and not the frame
+    /// record has Super Saiyan Goku's unit (`$3B`), a party record has Super Saiyan 2 Gohan's (`$3F`, [`SUPER_SAIYAN_GOHAN`]),
+    /// and the ending's flight is on screen: game mode `$11`, and not the frame
     /// of its loop ([`ENDING_FRAMES`]) from which Goku crouches before Vegeta with Vegeta in the ending's party. A `wram`
     /// too short to hold the bytes says no.
     ///
@@ -670,9 +684,11 @@ impl Conditions {
     #[must_use]
     pub fn of_work_ram(wram: &[u8]) -> Self {
         let on = wram.get(KAIOKEN_STATE).is_some_and(|byte| byte & 0x80 != 0);
-        let goku = (0..PARTY_SLOTS).any(|slot| {
-            wram.get(PARTY_RECORDS + RECORD_STRIDE * slot + 1) == Some(&SUPER_SAIYAN_GOKU)
-        });
+        let in_party = |unit: u8| {
+            (0..PARTY_SLOTS)
+                .any(|slot| wram.get(PARTY_RECORDS + RECORD_STRIDE * slot + 1) == Some(&unit))
+        };
+        let goku = in_party(SUPER_SAIYAN_GOKU);
         let transforming = wram.get(BATTLE_PHASE) == Some(&SUPER_SAIYAN_PHASE);
         let multiplier =
             !transforming && !goku && wram.get(KAIOKEN_MULTIPLIER).is_some_and(|&byte| byte != 0);
@@ -686,6 +702,7 @@ impl Conditions {
         Self {
             kaioken: on && goku,
             super_saiyan_goku: goku,
+            super_saiyan_gohan: in_party(SUPER_SAIYAN_GOHAN),
             kaioken_on: on || multiplier,
             ending_flight: ending && !crouching,
             ssj_lightning: None,
@@ -709,6 +726,7 @@ impl Conditions {
     fn holds(self, condition: ssd_mod::pose::Condition) -> bool {
         match condition {
             ssd_mod::pose::Condition::Kaioken => self.kaioken,
+            ssd_mod::pose::Condition::SuperSaiyanGohan => self.super_saiyan_gohan,
             ssd_mod::pose::Condition::Always => true,
         }
     }
@@ -1680,16 +1698,19 @@ impl ArtState {
         draw_shadows(&mut hd.rgba, scale, frame, &self.pixels, &shadows, others, x_offset, clip);
         bgshadow::draw(&mut hd.rgba, scale, frame, &self.pixels, &ground_shadows, others, clip);
         let mut placed: Vec<Placed<'_>> = Vec::new();
-        // The poses a pose variant replaces: drawn by the variant, after the others
-        let mut replaced: Vec<(&Pose, Arc<Image>, i32)> = Vec::new();
+        // The poses a pose variant replaces: drawn by the variant, after the others (and whether it is drawn in front of
+        // the effects over the fighter, `SUPER_GOHAN_PUSH`)
+        let mut replaced: Vec<(&Pose, Arc<Image>, i32, bool)> = Vec::new();
         // The sprites of the poses drawn from a picture of a folder of `art-override\` that adds poses
         // (`super-vegeta\`, `goku\`, `ending-goku\`: `Object::override_only`): such a picture need not cover the
         // sprites' pixels (Super Vegeta's has no shoulder pads), and where it does not, the art of a pose behind them
         // is drawn; the poses are then drawn from back to front (see `draw_objects`)
         let mut open = 0_u128;
         for (pose, at) in found.iter().filter(|(_, at)| *at != SHADOW) {
-            if let Some((image, margin)) = self.pose_variant(*at) {
-                replaced.push((pose, image, margin));
+            if let Some((image, margin, when)) = self.pose_variant(*at) {
+                let front = when == ssd_mod::pose::Condition::SuperSaiyanGohan
+                    && self.pack.art.objects()[real(*at)].id == SUPER_GOHAN_PUSH;
+                replaced.push((pose, image, margin, front));
                 continue;
             }
             let object = &self.pack.art.objects()[real(*at)];
@@ -1736,7 +1757,12 @@ impl ArtState {
         if !replaced.is_empty() {
             self.in_front.resize(frame.width * frame.height, false);
         }
-        for (pose, image, margin) in &replaced {
+        for (pose, image, margin, front) in &replaced {
+            // A pose the frame shows no pixel of is drawn by nothing, as by its art (`draw_objects`): the variant's
+            // picture is not drawn where the game hides the fighter
+            if !draw::shown(pose, frame, &self.pixels, x_offset, clip) {
+                continue;
+            }
             let x_offset = if pose.bg { 0 } else { x_offset };
             let origin = (pose.org.0 + x_offset - margin, pose.org.1 + ROW_OF_CAPTURE - margin);
             let sprites = pose.sprites & !pose.excluded;
@@ -1750,6 +1776,7 @@ impl ArtState {
                 image,
                 origin,
                 clip,
+                *front,
                 &mut self.in_front,
             );
         }
@@ -2057,10 +2084,10 @@ impl ArtState {
     /// ([`ssd_mod::pose::drawn`]). A data pack's variants ([`Pack::variants`]) come before the pack's own bigger art
     /// ([`Pack::pose_art`]): the own art is drawn only where no data pack's variant of the object holds, or its picture is not
     /// drawn (see [`ArtState::load_variant`]). `None` when no variant holds for the object, or no picture is drawn: the object
-    /// is then drawn as it is.
-    fn pose_variant(&mut self, at: u32) -> Option<(Arc<Image>, i32)> {
+    /// is then drawn as it is. With the condition of the variant drawn.
+    fn pose_variant(&mut self, at: u32) -> Option<(Arc<Image>, i32, ssd_mod::pose::Condition)> {
         match self.pose_variant_art(at) {
-            VariantArt::Drawn(image, margin) => Some((image, margin)),
+            VariantArt::Drawn(image, margin, when) => Some((image, margin, when)),
             VariantArt::Asked | VariantArt::None => None,
         }
     }
@@ -2107,7 +2134,7 @@ impl ArtState {
                 }
             };
             if let Some(image) = loaded {
-                return VariantArt::Drawn(image, margin);
+                return VariantArt::Drawn(image, margin, variant.when);
             }
         }
         VariantArt::None
@@ -2295,34 +2322,21 @@ impl ArtState {
         if let Some(found) = self.shapes.get(&memo) {
             return *found;
         }
-        let opaque = pose.arr.iter().filter(|&&c| c != 0).count();
-        let mut seen = 0_u16;
-        for &c in pose.arr.iter().filter(|&&c| c != 0) {
-            seen |= 1 << (c & 15);
-        }
-        let found = if opaque >= SHAPE_MIN_OPAQUE
-            && opaque < pose.arr.len()
-            && seen.count_ones() >= 3
-            && u16::try_from(pose.w).is_ok()
-            && u16::try_from(pose.h).is_ok()
-        {
-            let art = &self.pack.art;
-            art.objects_shaped(pose.w as u16, pose.h as u16, opaque as u32).iter().copied().find(
-                |&at| {
-                    let object = &art.objects()[at as usize];
-                    object.field() == pose.field
-                        && (0..pose.w * pose.h)
-                            .all(|n| object.opaque_at(n % pose.w, n / pose.w) == (pose.arr[n] != 0))
-                },
-            )
-        } else {
-            None
-        };
+        let found = self.resolver().shaped(&pose.arr, pose.w, pose.h, pose.field);
         if self.shapes.len() >= PARTIAL_CACHE {
             self.shapes.clear();
         }
         self.shapes.insert(memo, found);
         found
+    }
+
+    /// The lookup of the index's art for a pose (see [`resolve`]). This branch draws from it only the art of a pose's
+    /// shape ([`Self::shaped`]): the art of its exact pixels, the unit and the palette are chosen by this file's own
+    /// [`Self::exact_art`] and [`Self::unit_for`] (the colours matched exactly first, Goku's colours, the pictures of
+    /// `art-override`, the ending's scenes), which `resolve::Resolver` (upstream 0.3.17, read by `xtask hd-catalogue`)
+    /// does not have.
+    fn resolver(&self) -> resolve::Resolver<'_> {
+        resolve::Resolver::new(&self.pack.art, self.conditions.super_saiyan_goku, &self.unit_sizes)
     }
 
     /// The art made for exactly the pixels of `pose`, or for them mirrored left to right (drawn
@@ -2536,6 +2550,7 @@ impl ArtState {
         if units.iter().any(|unit| exact.contains(unit)) {
             units.retain(|unit| exact.contains(unit));
         }
+        self.retain_by_palette(pose, row, &mut units);
         let sizes = self.unit_sizes();
         units.into_iter().max_by_key(|unit| {
             (sizes.get(unit).copied().unwrap_or(0), std::cmp::Reverse(unit.clone()))
@@ -2581,6 +2596,41 @@ impl ArtState {
         match (nearest(false), nearest(true)) {
             (Some(normal), Some(super_saiyan)) => Some(normal.cmp(&super_saiyan)),
             _ => None,
+        }
+    }
+
+    /// Of the units of Super Saiyan Vegeta and the units of the normal Vegeta in `units`, all with art for the pose,
+    /// keeps those whose art was made in the colours nearest to `row`, those of the pose in the frame (a tie keeps the
+    /// normal ones). `units` is left as it is when it holds no such pair, or when the art of either side has no
+    /// palette to compare.
+    fn retain_by_palette(&self, pose: &Pose, row: &[[u8; 3]; 16], units: &mut Vec<String>) {
+        let super_saiyan =
+            |unit: &String| SUPER_VEGETA_MARKS.iter().any(|mark| unit.contains(mark));
+        let normal = |unit: &String| unit.contains(VEGETA_MARK) && !super_saiyan(unit);
+        // The pictures of `art-override` are left out here as in `unit_for`: one that is drawn was chosen before.
+        let mut candidates = self.candidates(pose);
+        candidates.retain(|&(at, _)| !self.pack.art.objects()[at as usize].override_only());
+        let nearest = |side: &dyn Fn(&String) -> bool| {
+            candidates
+                .iter()
+                .filter(|&&(at, _)| side(&self.unit_of(at)))
+                .map(|&(at, _)| &self.pack.art.objects()[at as usize].palette)
+                .filter(|palette| palette.mask != 0)
+                .map(|palette| palette.distance(row))
+                .min()
+        };
+        if !units.iter().any(super_saiyan) || !units.iter().any(normal) {
+            return;
+        }
+        let (Some(normal_distance), Some(super_distance)) =
+            (nearest(&normal), nearest(&super_saiyan))
+        else {
+            return;
+        };
+        if super_distance < normal_distance {
+            units.retain(|unit| super_saiyan(unit) || !normal(unit));
+        } else {
+            units.retain(|unit| !super_saiyan(unit));
         }
     }
 

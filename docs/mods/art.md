@@ -63,13 +63,17 @@ picture in the HD art (its file's stem). `when` is a condition, by name:
   art (for Super Saiyan Goku, hair that stands up past the box of the original sprite).
 - `kaioken`: the Kaioken of Super Saiyan Goku, on when `$0C36` bit 7 is set and a party record has unit `$3B`
   (`docs/re/data/kaioken-bp.md`, section 4).
+- `super_saiyan_gohan`: Super Saiyan 2 Gohan in the party, a party record with unit `$3F` at `+01` (see
+  `art-override/super-gohan` below).
 
 `file` is a PNG: the object's own picture, grown by `margin` pixels on each side. The pixels are four to a game pixel, so
 `margin` is a multiple of 4 (a whole game pixel), up to 96.
 
 - While the condition holds, the variant is drawn over the box of the object's picture grown by the margin: the margin shows
   past the sprites it grows from. Its colours are its own (the palette of the pose does not recolour it); the screen's fade
-  still dims it. A pixel that another object shows is not drawn over. These rules are the same for every condition.
+  still dims it. A pixel that another object shows is not drawn over. In a frame that shows no pixel of the pose (the
+  sprites stay in OAM but the game turns the object layer off on the main screen, as in the purple flash at the end of
+  Masenko) the variant is not drawn at all, as the object's own picture is not. These rules are the same for every condition.
 - An object has at most one variant for each condition: one `always` and one `kaioken` variant of the same art are allowed.
   When both hold, the specific condition wins: the `kaioken` variant is drawn while the Kaioken is on, the `always` variant
   in every other frame. The order of the entries does not change this.
@@ -157,17 +161,22 @@ picture of another size, one that names no art, and one of a pose no art of Supe
 and the log says why. Without the folder nothing changes.
 
 A picture of `art-override/super-vegeta/` named `key-<key>.png`, `<key>` the 16 hexadecimal digits of a pose's key
-(either case, `ssd_hd::pack::KEYED_PICTURE`), is a pose the pack has no art for at all: the game draws Super Vegeta in
-some poses (the back he turns to Goku's Kamehameha and the throw that follows it) with Vegeta's tiles the pack has no art
-for, so the game's sprite was drawn, with the pads. Beside it, `key-<key>.txt` gives the pose's pixels: a line for each
+(either case, `ssd_hd::pack::KEYED_PICTURE`), is a pose found by its key: the game draws Super Vegeta in some poses (the
+back he turns to Goku's Kamehameha and the throw that follows it) with Vegeta's tiles that the pack 0.3.9 has no art
+for, so the game's sprite was drawn, with the pads; the pack 0.3.17 has art for them, Vegeta's (black hair,
+`battle-vegeta-900` to `905`) and its own Super Vegeta's (golden hair, with the pads,
+`gallery-enemy-vegeta-u75-910` to `915`). Beside it, `key-<key>.txt` gives the pose's pixels: a line for each
 row of the pose's box, top to bottom, a hexadecimal digit for each pixel (its palette index, `0` transparent), every line
 as long; blank lines and spaces at a line's end are left out. The key of those pixels must be `<key>`. The added pose
 takes their key, size and silhouette, for palette the colours of the first art of Super Vegeta with every colour the
 pixels use and his hair, the picture for art, and the id `key-<key>@super-vegeta` (the key in lower case), so it is drawn
-only in Super Vegeta's colours and the pose keeps the game's sprite in any other (Vegeta's). The picture is four art
-pixels to a game pixel of the box. A picture without its pixels, whose pixels are not the key's, of another size, that
-cannot be read, for a key (or the key of the mirror image) the index has a pose of already (the pack's own art is never
-replaced this way), or for colours no art of Super Vegeta has, is left out, and the log says why.
+only in Super Vegeta's colours. A pose the pack has art for keeps it beside the picture: in Super Vegeta's colours the
+picture is drawn before any of the pack's art of the pose (or of its mirror image), his `gallery-enemy-vegeta-u75`
+included; in any other colours (Vegeta's) the pack's art is drawn as without the folder, or the game's sprite where the
+pack has none. The picture is four art pixels to a game pixel of the box. A picture without its pixels, whose pixels are
+not the key's, of another size, that cannot be read, for a key (or the key of the mirror image) that another picture of
+`art-override` added a pose of already (a picture named as the pose's art, or the same key in other letters: one picture
+of his for a pose), or for colours no art of Super Vegeta has, is left out, and the log says why.
 
 Without `key-<key>.txt`, `key-<key>.pose` beside the picture says what the pose is (`ssd_hd::pack::KEYED_POSE_EXTENSION`):
 one line `key=<key> size=<width>x<height> colours=<used> mirror=<key of the mirror image>`, the keys 16 hexadecimal
@@ -175,7 +184,7 @@ digits, the palette indexes the pixels use a bit each in 4 (`colours=fffa`). It 
 which are the original sprite's: a release ships it in their place (the launcher never writes a `key-<key>.txt`, and its
 build refuses one). `cargo run -p xtask -- keyed-poses <folder>` writes it beside each `key-<key>.txt` of the folder. The
 pose added is the one its pixels give but without a silhouette, which the renderer never reads of a pose found by its key
-alone; its key must be `<key>`, and the checks of the size, the index's poses and the colours are the same. Where both
+alone; its key must be `<key>`, and the checks of the size, the poses added already and the colours are the same. Where both
 files are there the pixels are read.
 
 ### The normal Goku's own pictures: `art-override/goku`
@@ -216,6 +225,45 @@ A picture must be the size of the art of its name and name art of Goku (an id wi
 cannot be read, one that names no art and one that names art not of Goku (`battle-gohan-012`) are left out, and the log
 says why (`the art override ... is left out ...`). Without the folder, or with it empty, nothing changes. The launcher
 writes the bundle's `art-override/ending-goku/*.png` into the data folder's `art-override\ending-goku\`.
+
+### Super Saiyan 2 Gohan's own pictures: `art-override/super-gohan`
+
+Super Saiyan 2 Gohan (unit `$3F`) has the normal Gohan's tiles (`$09`, the same poses: the pose keys are the same) in a palette
+of his own, so the game's frame of him is found as the normal Gohan's art (`battle-gohan-NNN`) and recoloured to his ROM
+palette (light brown hair, green trousers); a few poses the pack drew for his palette (`battle-gohan-909`, his Masenko,
+`gallery-party-gohan-u63-003`, his Energy Wave close-up) are drawn as the pack made them. A picture of
+`art-override/super-gohan/` named as such art (`art-override/super-gohan/battle-gohan-000.png`) is a pose variant of it
+(`ssd_hd::pack::SUPER_GOHAN_DIR`): drawn in place of the art of its name, in its own colours (the pose's palette does not
+recolour it; the screen's fade still dims it), over the box of the art grown by 20 art pixels on each side
+(`ssd_hd::pack::SUPER_GOHAN_MARGIN`, five game pixels), only while a party record has unit `$3F` at `+01` (the condition
+`super_saiyan_gohan`, read from the work RAM of the frame by `ssd_hd::Conditions::of_work_ram`). While no party record is
+`$3F` (the normal Gohan, and everyone else) the pack's art is drawn as without the folder, the art both draw
+(`gallery-party-gohan-u102-002`, a frame of the plain attack) included.
+
+- The pictures in the folder decide which poses change: any name of the pack's art is taken (`battle-gohan-901.png`,
+  `battle-gohan-909.png`, `gallery-party-gohan-u102-002.png` as well as `battle-gohan-000.png` to `-044.png`), and a pose
+  without a picture is drawn as before. Adding a picture, or replacing one by another of the same name, is all a new picture
+  needs.
+- A picture must be the size of the art of its name grown by 40 pixels each way (the art `battle-gohan-000`, 112 x 116, takes
+  152 x 156). One of another size, one that cannot be read and one that names no art are left out, and the log says why
+  (`the art override ... is left out ...`); the log lists the pictures taken (`art override: N pictures of Super Saiyan 2
+  Gohan`).
+- When `09` and `$3F` are in the same party, `09` draws the poses of the same names too, so those poses are changed for him as
+  well while `$3F` is in the party (the condition is read from the party, not from the unit drawn).
+- The pack's own variants of the same art are kept: an `always` one is drawn for the normal Gohan, and the picture over it
+  while `$3F` is in the party. A data pack's variant of the art comes first, as over any of the pack's own.
+- Frames the art of a name does not draw are not changed: Gohan's slices as he fades in (drawn from the game's sprite for
+  `$3F`, whose colours are not the normal Gohan's) and the flight of his Masenko (no art in the pack). Nor is a frame that
+  shows no pixel of the pose: the purple flash at the end of his Masenko turns the object layer off and hides him, and the
+  picture is not drawn there, as the pack's art is not (see the rules of the variants above).
+- Without the folder, or with it empty, nothing changes; without the HD pack nothing of it is drawn. The Classic picture is
+  not changed. Nor are the faces: the corner portrait in battle is the one of face `$3F` (a Super Saiyan Gohan, in the
+  game and in the pack), and the HD status and save screens show the normal Gohan's, found by the character.
+- In a release the launcher writes the bundle's `art-override/super-gohan/*.png` into the data folder's
+  `art-override\super-gohan\` (`save\art-override\super-gohan\`), as it does the other folders; a README.md beside them
+  is not bundled.
+
+`super_saiyan_gohan` is also a condition a `[[pose_variant]]` of a data pack can name.
 
 ## Limits
 

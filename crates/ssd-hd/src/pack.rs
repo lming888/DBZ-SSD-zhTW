@@ -258,7 +258,8 @@ pub struct Pack {
     pub variants: Vec<PoseVariant>,
     /// The pack's own pose variants: art bigger than the box of the original sprite for the poses that need it, those
     /// `art/variants/variants.toml` lists and the pictures of an art override's [`VARIANTS_DIR`] (each in place of the
-    /// listed `always` variant of its art, see [`Pack::with_art_override`]); empty without both. The renderer draws one
+    /// listed `always` variant of its art, see [`Pack::with_art_override`]) and [`SUPER_GOHAN_DIR`] (beside them, for unit
+    /// `$3F` only); empty without them. The renderer draws one
     /// only while no data pack's variant of the same art holds (`ArtState::pose_variant`).
     pub pose_art: Vec<PoseVariant>,
 }
@@ -576,7 +577,7 @@ pub const ART_OVERRIDE: &str = "art-override";
 /// The folder in [`ART_OVERRIDE`] of Super Vegeta's own pictures of poses only other art exists for (patch 0049, see
 /// [`Pack::with_art_override`]).
 pub const SUPER_VEGETA_DIR: &str = "super-vegeta";
-/// The start of the name of a picture of [`SUPER_VEGETA_DIR`] for a pose the pack has no art for: `key-<key>.png`, `<key>`
+/// The start of the name of a picture of [`SUPER_VEGETA_DIR`] for a pose found by its key: `key-<key>.png`, `<key>`
 /// the 16 hexadecimal digits of the pose's key (either case), beside its pixels `key-<key>.txt` or, without them, its
 /// pose `key-<key>.pose` ([`KEYED_POSE_EXTENSION`]; see `Pack::add_keyed_poses`).
 pub const KEYED_PICTURE: &str = "key-";
@@ -602,6 +603,15 @@ pub const VARIANTS_DIR: &str = "variants";
 pub const MODE7_DIR: &str = "mode7";
 /// The margin, in art pixels on each side, of a picture of [`VARIANTS_DIR`]: the margin of the pack's own variants.
 pub const OVERRIDE_VARIANT_MARGIN: u32 = 76;
+/// The folder in [`ART_OVERRIDE`] of Super Saiyan 2 Gohan's own pictures (unit `$3F`, gold hair): `<name>.png` is drawn,
+/// in its own colours, in place of the art `name` (`battle-gohan-NNN`, `gallery-party-gohan-uNN-NNN`) while a party record
+/// has his unit (`ssd_mod::pose::Condition::SuperSaiyanGohan`), and the art as before for the normal Gohan (`$09`) and
+/// anywhere else. Each is the art of its name grown by [`SUPER_GOHAN_MARGIN`] art pixels on each side (see
+/// [`Pack::with_art_override`]). The pictures in the folder decide which poses change: a pose without one is drawn as
+/// before.
+pub const SUPER_GOHAN_DIR: &str = "super-gohan";
+/// The margin, in art pixels on each side, of a picture of [`SUPER_GOHAN_DIR`] (five game pixels).
+pub const SUPER_GOHAN_MARGIN: u32 = 20;
 
 /// The PNG files of `dir` (its own, not those of a folder in it) by name, sorted; `None` when it cannot be read.
 fn override_pictures(dir: &Path) -> Option<Vec<(String, PathBuf)>> {
@@ -645,6 +655,8 @@ struct ArtOverride {
     refused: Vec<String>,
     /// The pose variants of the pictures of [`VARIANTS_DIR`], in the order of the files' names.
     variants: Vec<PoseVariant>,
+    /// The pose variants of the pictures of [`SUPER_GOHAN_DIR`], in the order of the files' names.
+    super_gohan: Vec<PoseVariant>,
 }
 
 /// A folder of [`ART_OVERRIDE`] whose pictures are poses added for one set of colours only (patches 0049, 0051).
@@ -662,8 +674,8 @@ struct OnlyFor {
     effect: Option<Palette>,
     /// The palettes the added poses take, the first with the colours wanted.
     palettes: Vec<Palette>,
-    /// Whether its pictures named [`KEYED_PICTURE`] are poses the pack has no art for (`Pack::add_keyed_poses`), not
-    /// pictures of art of that name.
+    /// Whether its pictures named [`KEYED_PICTURE`] are poses of their key (`Pack::add_keyed_poses`), not pictures of art
+    /// of that name.
     keyed: bool,
 }
 
@@ -742,10 +754,10 @@ fn keyed_pixels_file(path: &Path) -> Result<(Vec<u8>, usize, usize), String> {
     keyed_pixels(&text)
 }
 
-/// What a keyed picture's pose is ([`KEYED_PICTURE`]), all the renderer needs of it: the box in game pixels, the palette
-/// indexes the pose uses, the key of its mirror image (an index that has that pose already keeps its art), and its
-/// silhouette (empty when only `key-<key>.pose` said what the pose is: a pose added for one set of colours only is found
-/// by its key alone, never by its shape or as a piece of another pose, see `ArtIndex::new`).
+/// What a keyed picture's pose is ([`KEYED_PICTURE`]), all the renderer needs of it: the box in game pixels, the
+/// palette indexes the pose uses, the key of its mirror image (a picture of the folder has that pose already: it is
+/// left out), and its silhouette (empty when only `key-<key>.pose` said what the pose is: a pose added for one set of
+/// colours only is found by its key alone, never by its shape or as a piece of another pose, see `ArtIndex::new`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct KeyedShape {
     key: u64,
@@ -878,11 +890,13 @@ impl Pack {
     /// own art is. A picture must be the size of the art it replaces: one of another size, one that cannot be read and one
     /// that names no pose of the pack are left out, and the log says why. Without the folder the pack is as it was. The
     /// pictures of its folder [`SUPER_VEGETA_DIR`] are poses added for Super Vegeta only (patch 0049, see
-    /// `Pack::super_vegeta_override`; `key-<key>.png` with `key-<key>.txt`, [`KEYED_PICTURE`], a pose the pack has no art
-    /// for), those of [`NORMAL_GOKU_DIR`] poses added for the normal Goku only (patch 0051, see
+    /// `Pack::super_vegeta_override`; `key-<key>.png` with `key-<key>.txt`, [`KEYED_PICTURE`], a pose of its key, beside
+    /// the pack's art of it if any), those of [`NORMAL_GOKU_DIR`] poses added for the normal Goku only (patch 0051, see
     /// `Pack::normal_goku_override`), those of [`ENDING_GOKU_DIR`] poses added for the ending's flight only (see
     /// `Pack::ending_goku_override`), and those of [`VARIANTS_DIR`] pose variants (see `Pack::variant_override`): each is
-    /// one of the pack's own variants ([`Pack::pose_art`]) in place of the pack's `always` variant of the same art.
+    /// one of the pack's own variants ([`Pack::pose_art`]) in place of the pack's `always` variant of the same art. Those of
+    /// [`SUPER_GOHAN_DIR`] are pose variants drawn only while Super Saiyan 2 Gohan is in the party, added beside the pack's
+    /// own variants of the same art.
     #[must_use]
     pub fn with_art_override(mut self, dir: &Path) -> Self {
         let found = self.art_override(dir);
@@ -927,6 +941,19 @@ impl Pack {
                 own.when != ssd_mod::pose::Condition::Always || !names.contains(&own.art.as_str())
             });
             self.pose_art.extend(found.variants);
+        }
+        if !found.super_gohan.is_empty() {
+            let names: Vec<&str> =
+                found.super_gohan.iter().map(|variant| variant.art.as_str()).collect();
+            log::info!(
+                "art override: {} pictures of Super Saiyan 2 Gohan (unit 3F) from {} ({})",
+                names.len(),
+                dir.join(SUPER_GOHAN_DIR).display(),
+                names.join(", ")
+            );
+            // Beside the pack's own variants of the same art, none of which gives way: they are drawn for the normal
+            // Gohan, and these, for a condition, over an `always` one while it holds
+            self.pose_art.extend(found.super_gohan);
         }
         self.mode7_override(dir);
         self
@@ -1113,21 +1140,42 @@ impl Pack {
         self.super_vegeta_override(&dir.join(SUPER_VEGETA_DIR), &mut found);
         self.normal_goku_override(&dir.join(NORMAL_GOKU_DIR), &mut found);
         self.ending_goku_override(&dir.join(ENDING_GOKU_DIR), &mut found);
-        self.variant_override(&dir.join(VARIANTS_DIR), &mut found);
+        let always = ssd_mod::pose::Condition::Always;
+        found.variants = self.variant_override(
+            &dir.join(VARIANTS_DIR),
+            always,
+            OVERRIDE_VARIANT_MARGIN,
+            &mut found,
+        );
+        let gohan = ssd_mod::pose::Condition::SuperSaiyanGohan;
+        found.super_gohan = self.variant_override(
+            &dir.join(SUPER_GOHAN_DIR),
+            gohan,
+            SUPER_GOHAN_MARGIN,
+            &mut found,
+        );
         found
     }
 
-    /// The pictures of `dir` (the [`VARIANTS_DIR`] of [`ART_OVERRIDE`]) as pose variants in `found`: `<dir>/<name>.png` is
-    /// drawn in place of the art `name` in every frame (`always`), grown by [`OVERRIDE_VARIANT_MARGIN`] art pixels on each
-    /// side, as a variant of the pack's own (`art/variants/variants.toml`) with that margin is: by the same renderer, so the
-    /// HD text leaves its margin where the fighter is in front of the text cells, and the screen's fade shades it. A picture
-    /// must be the size of the art of its name with the margin on each side; one of another size, one that cannot be read
-    /// and one that names no pose are left out, and the log says why.
-    fn variant_override(&self, dir: &Path, found: &mut ArtOverride) {
+    /// The pictures of `dir` as pose variants drawn while `when` holds, `margin` art pixels on each side: those of the
+    /// [`VARIANTS_DIR`] of [`ART_OVERRIDE`] (`always`, [`OVERRIDE_VARIANT_MARGIN`]) and of its [`SUPER_GOHAN_DIR`]
+    /// (`super_saiyan_gohan`, [`SUPER_GOHAN_MARGIN`]). `<dir>/<name>.png` is drawn in place of the art `name`, grown by the
+    /// margin on each side, as a variant of the pack's own (`art/variants/variants.toml`) with that margin is: by the same
+    /// renderer, in its own colours, so the HD text leaves its margin where the fighter is in front of the text cells, and
+    /// the screen's fade shades it. A picture must be the size of the art of its name with the margin on each side; one of
+    /// another size, one that cannot be read and one that names no pose are left out, and the log says why (in `found`).
+    fn variant_override(
+        &self,
+        dir: &Path,
+        when: ssd_mod::pose::Condition,
+        margin: u32,
+        found: &mut ArtOverride,
+    ) -> Vec<PoseVariant> {
+        let mut variants = Vec::new();
         let Some(files) = override_pictures(dir) else {
-            return;
+            return variants;
         };
-        let grown = 2 * OVERRIDE_VARIANT_MARGIN;
+        let grown = 2 * margin;
         for (name, path) in files {
             let file = path.display();
             let size = match picture_size(&path) {
@@ -1173,15 +1221,16 @@ impl Pack {
                 continue;
             }
             if fits {
-                found.variants.push(PoseVariant {
+                variants.push(PoseVariant {
                     art: name,
-                    when: ssd_mod::pose::Condition::Always,
+                    when,
                     // four art pixels to a game pixel, as the pack's own variants' margins (`PoseArtEntry::variant`)
-                    margin: OVERRIDE_VARIANT_MARGIN / 4,
+                    margin: margin / 4,
                     file: path.to_string_lossy().into_owned(),
                 });
             }
         }
+        variants
     }
 
     /// The pictures of `dir` (the [`SUPER_VEGETA_DIR`] of [`ART_OVERRIDE`], patch 0049) added to `found`: the game draws
@@ -1195,8 +1244,8 @@ impl Pack {
     /// art of Super Vegeta has the colours of (or a greyscale shape) are left out, and the log says why. A pose of an
     /// effect's art (palette mask 0, any colours: Vegeta flying over GAME OVER, `gallery-fx-1118`) is added in his palette
     /// of GAME OVER ([`crate::art::game_over_super_vegeta`]), so its picture is drawn only where the sprite has it.
-    /// `<dir>/key-<key>.png` ([`KEYED_PICTURE`]) is a pose the pack has no art for, with its pixels beside it in
-    /// `key-<key>.txt`, added in his colours only (see `Self::add_keyed_poses`).
+    /// `<dir>/key-<key>.png` ([`KEYED_PICTURE`]) is a pose of its key, with its pixels beside it in `key-<key>.txt`,
+    /// added in his colours only, beside the pack's art of the pose if it has any (see `Self::add_keyed_poses`).
     fn super_vegeta_override(&self, dir: &Path, found: &mut ArtOverride) {
         let palettes: Vec<Palette> = found
             .objects
@@ -1399,19 +1448,24 @@ impl Pack {
         found.objects.extend(added);
     }
 
-    /// The pictures of `dir` named `key-<key>` ([`KEYED_PICTURE`]) added to `found` as poses the pack has no art for, for
-    /// one set of colours only ([`OnlyFor`], Super Vegeta's): the game draws him in some poses (the back he turns to
-    /// Goku's Kamehameha and the throw that follows it) with Vegeta's tiles the pack has no art for at all, so the
-    /// game's sprite was drawn, with the pads. `key-<key>.txt` beside the picture gives the pose's pixels (see
-    /// [`keyed_pixels`]) or, without that file, `key-<key>.pose` says what the pose is without them ([`keyed_pose_text`],
-    /// what a release ships: the pixels are the original sprite's), whose key must be `<key>`: the added pose's key, size
-    /// and silhouette are theirs (no silhouette from `.pose`, which the renderer never needs of such a pose), its palette
-    /// the colours of the first of `only.palettes` with every colour the pixels use and `only.hair`, its art the picture
-    /// and its id `key-<key>` (lower case) and `only.suffix`, so the renderer draws it only in Super Vegeta's colours and
-    /// the pose keeps the game's sprite in any other (Vegeta's). The picture must be four art pixels to a game pixel of
-    /// the box. A picture without its pixels, whose pixels are not the key's, of another size, that cannot be read, for a
-    /// key (or the key of the mirror image) the index has a pose of already (the pack's own art is never replaced this
-    /// way), or for colours none of the palettes has, is left out, and the log says why.
+    /// The pictures of `dir` named `key-<key>` ([`KEYED_PICTURE`]) added to `found` as poses of their key, for one set
+    /// of colours only ([`OnlyFor`], Super Vegeta's): the game draws him in some poses (the back he turns to Goku's
+    /// Kamehameha and the throw that follows it) with Vegeta's tiles the pack 0.3.9 has no art for at all, so the
+    /// game's sprite was drawn, with the pads; the pack 0.3.17 has Vegeta's art for them (black hair) and its own Super
+    /// Vegeta's (golden hair, the pads, `gallery-enemy-vegeta-u75-91x`). A pose the index has of the key (or of its
+    /// mirror image's) stays beside the picture: the renderer draws the picture in Super Vegeta's colours before any
+    /// art of the pack's (`ArtState::unit_for`), and the pack's art (or the game's sprite) in any other.
+    /// `key-<key>.txt` beside the picture gives the pose's pixels (see [`keyed_pixels`]) or, without that file,
+    /// `key-<key>.pose` says what the pose is without them ([`keyed_pose_text`], what a release ships: the pixels are
+    /// the original sprite's), whose key must be `<key>`: the added pose's key, size and silhouette are theirs (no
+    /// silhouette from `.pose`, which the renderer never needs of such a pose), its palette the colours of the first of
+    /// `only.palettes` with every colour the pixels use and `only.hair`, its art the picture and its id `key-<key>`
+    /// (lower case) and `only.suffix`, so the renderer draws it only in Super Vegeta's colours and the pose keeps the
+    /// pack's art or the game's sprite in any other (Vegeta's). The picture must be four art pixels to a game pixel of
+    /// the box. A picture without its pixels, whose pixels are not the key's, of another size, that cannot be read, for
+    /// a key (or the key of the mirror image) a picture of `art-override` added a pose of already (one named as the art
+    /// of the pose, or the same key in other letters: a pose has one picture of his), or for colours none of the
+    /// palettes has, is left out, and the log says why.
     fn add_keyed_poses(dir: &Path, only: &OnlyFor, found: &mut ArtOverride) {
         let Some(files) = override_pictures(dir) else {
             return;
@@ -1435,9 +1489,10 @@ impl Pack {
                 ));
                 continue;
             }
-            if let Some(object) =
-                found.objects.iter().find(|object| object.key == key || object.key == mirror)
-            {
+            // (the pack's own pose of the key stays beside it: the picture is drawn in his colours only)
+            if let Some(object) = found.objects.iter().find(|object| {
+                object.override_only() && (object.key == key || object.key == mirror)
+            }) {
                 found.refused.push(format!(
                     "{file} is left out: the index has the pose {:016X} already ({}){}",
                     object.key,
@@ -1773,6 +1828,111 @@ mod tests {
             height,
             art: art.to_owned(),
         }
+    }
+
+    #[test]
+    fn a_picture_of_the_super_gohan_folder_is_a_variant_of_its_art_for_3f_with_a_margin_of_20_and_any_other_is_left_out()
+     {
+        let pack_dir = tempfile::tempdir().unwrap();
+        let overrides = tempfile::tempdir().unwrap();
+        // The pack's art: a WebP of 8 x 8 for two poses of one name, a PNG of 8 x 12 for another
+        let mut webp = Vec::new();
+        crate::png::encode_webp_lossless(&mut webp, &[0; 8 * 8 * 4], 8, 8);
+        std::fs::create_dir_all(pack_dir.path().join("art/object")).unwrap();
+        std::fs::write(pack_dir.path().join("art/object/battle-gohan-000.webp"), webp).unwrap();
+        crate::png::write_rgba(
+            &pack_dir.path().join("art/object/battle-gohan-909.png"),
+            8,
+            12,
+            &[0; 8 * 12 * 4],
+        )
+        .unwrap();
+        let mut pack = installed_pack();
+        pack.dir = pack_dir.path().to_path_buf();
+        pack.art = ArtIndex::new(
+            Vec::new(),
+            vec![
+                pose("battle-gohan-000", 1, 2, 2, "art/object/battle-gohan-000.webp"),
+                pose("battle-gohan-909", 2, 2, 3, "art/object/battle-gohan-909.png"),
+                pose("battle-gohan-000", 3, 2, 2, "art/object/battle-gohan-000.webp"),
+            ],
+        );
+        // No folder: no variant, the pack as it was
+        let found = pack.art_override(&overrides.path().join("none"));
+        assert!(found.super_gohan.is_empty() && found.refused.is_empty());
+        let none = pack.clone().with_art_override(&overrides.path().join("none"));
+        assert_eq!(none.pose_art, pack.pose_art);
+        assert_eq!(none.art.objects(), pack.art.objects());
+
+        let sub = overrides.path().join(SUPER_GOHAN_DIR);
+        std::fs::create_dir_all(&sub).unwrap();
+        let picture = |name: &str, width: u32, height: u32| {
+            crate::png::write_rgba(
+                &sub.join(name),
+                width,
+                height,
+                &vec![255; (width * height * 4) as usize],
+            )
+            .unwrap();
+        };
+        // 8 x 8 grown by 20 art pixels on each side: 48 x 48
+        picture("battle-gohan-000.png", 48, 48);
+        picture("battle-gohan-909.png", 8, 12);
+        picture("battle-gohan-044.png", 48, 48);
+        std::fs::write(sub.join("battle-gohan-001.png"), b"not a picture").unwrap();
+        std::fs::write(sub.join("README.txt"), b"not a png").unwrap();
+        let found = pack.art_override(overrides.path());
+        let taken = |found: &ArtOverride| -> Vec<(String, ssd_mod::pose::Condition, u32)> {
+            found.super_gohan.iter().map(|v| (v.art.clone(), v.when, v.margin)).collect()
+        };
+        let gohan = ssd_mod::pose::Condition::SuperSaiyanGohan;
+        assert_eq!(
+            taken(&found),
+            [("battle-gohan-000".to_owned(), gohan, 5)],
+            "the margin in game pixels (20 art pixels)"
+        );
+        assert!(found.variants.is_empty(), "not an `always` variant");
+        assert!(found.replaced.is_empty(), "the pack's art stays");
+        assert_eq!(found.objects, pack.art.objects(), "the pack's art stays");
+        assert_eq!(found.refused.len(), 3, "{:?}", found.refused);
+        assert!(
+            found.refused[0].contains("battle-gohan-001.png is left out"),
+            "{:?}",
+            found.refused
+        );
+        assert!(found.refused[1].contains("no art named battle-gohan-044"), "{:?}", found.refused);
+        assert!(
+            found.refused[2].contains(
+                "it is 8 x 12 pixels, the art art/object/battle-gohan-909.png is 8 x 12, a variant of it 48 x 52"
+            ),
+            "{:?}",
+            found.refused
+        );
+
+        // A picture of another name of the pack put in the folder is taken: nothing else changes
+        picture("battle-gohan-909.png", 48, 52);
+        let found = pack.art_override(overrides.path());
+        let names: Vec<String> = taken(&found).into_iter().map(|(art, ..)| art).collect();
+        assert_eq!(names, ["battle-gohan-000", "battle-gohan-909"]);
+
+        // The pack the game draws: the pack's own variants with them, its art as it was
+        let drawn = pack.clone().with_art_override(overrides.path());
+        assert_eq!(drawn.art.objects(), pack.art.objects());
+        let own: Vec<(&str, ssd_mod::pose::Condition, u32, String)> = drawn
+            .pose_art
+            .iter()
+            .map(|v| (v.art.as_str(), v.when, v.margin, v.file.clone()))
+            .collect();
+        let file = |name: &str| {
+            std::path::absolute(sub.join(name)).unwrap().to_string_lossy().into_owned()
+        };
+        assert_eq!(
+            own,
+            [
+                ("battle-gohan-000", gohan, 5, file("battle-gohan-000.png")),
+                ("battle-gohan-909", gohan, 5, file("battle-gohan-909.png")),
+            ]
+        );
     }
 
     #[test]
@@ -2187,13 +2347,15 @@ mod tests {
     }
 
     #[test]
-    fn a_keyed_picture_of_super_vegeta_s_folder_adds_a_pose_of_no_art_and_never_one_the_index_has()
-    {
-        // The game draws Super Vegeta's back to Goku's Kamehameha (and the throw after it) with Vegeta's tiles the pack
-        // has no art for at all, so the game's sprite showed the pads. `key-<key>.png` with its pixels `key-<key>.txt`
-        // adds a pose of that key in his colours; one for a key the index has already (or its mirror image's), one of
-        // another size, one whose pixels are not of its key and one without pixels are left out, and so is any in the
-        // normal Goku's folder
+    fn a_keyed_picture_of_super_vegeta_s_folder_adds_a_pose_in_his_colours_beside_the_pack_s_own_and_never_twice()
+     {
+        // The game draws Super Vegeta's back to Goku's Kamehameha (and the throw after it) with Vegeta's tiles. The pack
+        // 0.3.9 has no art for them at all, so the game's sprite showed the pads; 0.3.17 has Vegeta's (black hair) and
+        // its own Super Vegeta's (with the pads). `key-<key>.png` with its pixels `key-<key>.txt` adds a pose of that key
+        // in his colours, beside the index's pose of the key (or of its mirror image's) when there is one, which stays as
+        // it was. One for a pose a picture of the folder added already (a picture named as the pose's art, or the same
+        // key in other letters), one of another size, one whose pixels are not of its key and one without pixels are left
+        // out, and so is any in the normal Goku's folder
         let key_of = |text: &str| {
             let (arr, w, h) = keyed_pixels(text).unwrap();
             crate::art::poses::fighter_key(&arr, w, h).unwrap()
@@ -2204,9 +2366,15 @@ mod tests {
             key_of(&flipped)
         };
         let (new, taken, mirrored, sized) = ("21\n0e\n", "12\n2f\n", "2e\n01\n", "1\n2\n");
+        let (twice, twice_mirrored) = ("ff\n12\n", "1e\n0f\n");
         assert_ne!(key_of(mirrored), mirror_of(mirrored), "an asymmetric pose");
+        assert_ne!(key_of(twice_mirrored), mirror_of(twice_mirrored), "an asymmetric pose");
         let pack_dir = tempfile::tempdir().unwrap();
         let overrides = tempfile::tempdir().unwrap();
+        let mut webp = Vec::new();
+        crate::png::encode_webp_lossless(&mut webp, &[0; 8 * 8 * 4], 8, 8);
+        std::fs::create_dir_all(pack_dir.path().join("art/object")).unwrap();
+        std::fs::write(pack_dir.path().join("art/object/v.webp"), webp).unwrap();
         let mut super_vegeta = pose("battle-super-vegeta-000", 4, 2, 2, "art/object/v.webp");
         super_vegeta.palette.mask = 1 << 1 | 1 << 2 | 1 << 14 | 1 << 15;
         super_vegeta.palette.colors[2] = [0, 255, 0];
@@ -2220,6 +2388,8 @@ mod tests {
                 super_vegeta,
                 pose("battle-vegeta-034", key_of(taken), 2, 2, "art/object/v.webp"),
                 pose("battle-vegeta-035", mirror_of(mirrored), 2, 2, "art/object/v.webp"),
+                pose("battle-vegeta-036", key_of(twice), 2, 2, "art/object/v.webp"),
+                pose("battle-vegeta-037", mirror_of(twice_mirrored), 2, 2, "art/object/v.webp"),
             ],
         );
         let keyed = |folder: &str, key: u64, pixels: Option<&str>, size: (u32, u32)| {
@@ -2244,11 +2414,26 @@ mod tests {
         keyed(SUPER_VEGETA_DIR, 0x0123_4567_89AB_CDEF, Some(new), (8, 8));
         keyed(SUPER_VEGETA_DIR, 0xFEDC_BA98_7654_3210, None, (8, 8));
         keyed(NORMAL_GOKU_DIR, key_of(new) ^ 1, Some(new), (8, 8));
+        // the poses of 036 and 037 have a picture of the folder by their art's names already
+        keyed(SUPER_VEGETA_DIR, key_of(twice), Some(twice), (8, 8));
+        keyed(SUPER_VEGETA_DIR, key_of(twice_mirrored), Some(twice_mirrored), (8, 8));
+        for name in ["battle-vegeta-036", "battle-vegeta-037"] {
+            let sub = overrides.path().join(SUPER_VEGETA_DIR);
+            crate::png::write_rgba(&sub.join(format!("{name}.png")), 8, 8, &[255; 8 * 8 * 4])
+                .unwrap();
+        }
 
         let found = pack.art_override(overrides.path());
-        assert_eq!(found.objects[..3], pack.art.objects()[..], "the index's poses as they were");
-        assert_eq!(found.objects.len(), 4, "one pose added: {:?}", found.refused);
-        let added = &found.objects[3];
+        assert_eq!(found.objects[..5], pack.art.objects()[..], "the index's poses as they were");
+        assert_eq!(
+            found.objects[5..7].iter().map(|object| object.id.as_str()).collect::<Vec<_>>(),
+            ["battle-vegeta-036@super-vegeta", "battle-vegeta-037@super-vegeta"],
+            "the pictures named as the art: {:?}",
+            found.refused
+        );
+        assert_eq!(found.objects.len(), 10, "three keyed poses added: {:?}", found.refused);
+        let keyed_poses = &found.objects[7..];
+        let added = keyed_poses.iter().find(|object| object.key == key_of(new)).unwrap();
         let picture = std::path::absolute(
             overrides.path().join(format!("{SUPER_VEGETA_DIR}/key-{:016x}.png", key_of(new))),
         )
@@ -2262,21 +2447,40 @@ mod tests {
         assert_eq!(added.palette.colors[14], [255, 255, 0], "in Super Vegeta's colours");
         assert_eq!(added.palette.colors[2], [0, 255, 0]);
         assert_eq!(added.art, picture.to_str().unwrap());
-        assert_eq!(found.replaced, [format!("super-vegeta/key-{:016x}", key_of(new))]);
+        // A pose the index has (Vegeta's art of its key, or of its mirror image's) takes the picture beside it, in Super
+        // Vegeta's colours only: Vegeta's own pose is not replaced, nor taken for his
+        for (text, beside) in [(taken, "battle-vegeta-034"), (mirrored, "battle-vegeta-035")] {
+            let added = keyed_poses.iter().find(|object| object.key == key_of(text));
+            let added = added.unwrap_or_else(|| panic!("{beside}: {:?}", found.refused));
+            assert_eq!(added.id, format!("key-{:016x}@super-vegeta", key_of(text)));
+            assert!(added.super_vegeta_only(), "{beside}: drawn in Super Vegeta's colours only");
+            assert_eq!(added.palette.colors[14], [255, 255, 0], "{beside}: in his colours");
+            assert_eq!((added.width, added.height), (2, 2));
+        }
+        let mut replaced = found.replaced.clone();
+        replaced.sort();
+        let mut wanted: Vec<String> = [new, taken, mirrored]
+            .iter()
+            .map(|text| format!("super-vegeta/key-{:016x}", key_of(text)))
+            .chain(["super-vegeta/battle-vegeta-036".to_owned()])
+            .chain(["super-vegeta/battle-vegeta-037".to_owned()])
+            .collect();
+        wanted.sort();
+        assert_eq!(replaced, wanted);
         let refused = |text: &str| found.refused.iter().any(|reason| reason.contains(text));
         assert_eq!(found.refused.len(), 6, "{:?}", found.refused);
         assert!(
             refused(&format!(
-                "the index has the pose {:016X} already (battle-vegeta-034)",
-                key_of(taken)
+                "the index has the pose {:016X} already (battle-vegeta-036@super-vegeta)",
+                key_of(twice)
             )),
-            "the pack's own art is never replaced: {:?}",
+            "a pose is never added twice: {:?}",
             found.refused
         );
         assert!(
             refused(&format!(
-                "the index has the pose {:016X} already (battle-vegeta-035), the mirror image",
-                mirror_of(mirrored)
+                "the index has the pose {:016X} already (battle-vegeta-037@super-vegeta), the mirror image",
+                mirror_of(twice_mirrored)
             )),
             "{:?}",
             found.refused
@@ -2299,8 +2503,19 @@ mod tests {
         );
         // The pack the game draws finds the pose by its key
         let overridden = pack.clone().with_art_override(overrides.path());
-        assert_eq!(overridden.art.objects_with(key_of(new)), [3]);
-        assert_eq!(overridden.art.objects_with(key_of(taken)), [1], "the pack's art alone");
+        let at = |text: &str| {
+            let at = found.objects.iter().position(|object| {
+                object.key == key_of(text) && object.id.starts_with(KEYED_PICTURE)
+            });
+            at.unwrap() as u32
+        };
+        assert_eq!(overridden.art.objects_with(key_of(new)), [at(new)]);
+        assert_eq!(
+            overridden.art.objects_with(key_of(taken)),
+            [1, at(taken)],
+            "the pack's art, and the picture beside it"
+        );
+        assert_eq!(overridden.art.objects_with(key_of(twice)), [3, 5], "one picture of the pose");
     }
 
     #[test]
@@ -2309,7 +2524,8 @@ mod tests {
         // A release ships `key-<key>.pose` (what the pose is, made from the pixels by `keyed_pose_text`) in place of
         // the original sprite's pixels `key-<key>.txt`. Without the pixels the same pose is added (key, size, palette,
         // art, id); only the silhouette is left empty, which the renderer never reads of a pose found by its key alone.
-        // The pose's checks hold as with the pixels: another key, the index's pose or its mirror image, another size
+        // The pose's checks hold as with the pixels: another key, a pose a picture of the folder added already (of its
+        // key or of its mirror image's), another size; a pose the index has is added beside it as with the pixels
         let key_of = |text: &str| {
             let (arr, w, h) = keyed_pixels(text).unwrap();
             crate::art::poses::fighter_key(&arr, w, h).unwrap()
@@ -2320,7 +2536,12 @@ mod tests {
             key_of(&flipped)
         };
         let (new, taken, mirrored, sized) = ("21\n0e\n", "12\n2f\n", "2e\n01\n", "1\n2\n");
+        let (twice, twice_mirrored) = ("ff\n12\n", "1e\n0f\n");
         let pack_dir = tempfile::tempdir().unwrap();
+        let mut webp = Vec::new();
+        crate::png::encode_webp_lossless(&mut webp, &[0; 8 * 8 * 4], 8, 8);
+        std::fs::create_dir_all(pack_dir.path().join("art/object")).unwrap();
+        std::fs::write(pack_dir.path().join("art/object/v.webp"), webp).unwrap();
         let mut super_vegeta = pose("battle-super-vegeta-000", 4, 2, 2, "art/object/v.webp");
         super_vegeta.palette.mask = 1 << 1 | 1 << 2 | 1 << 14 | 1 << 15;
         super_vegeta.palette.colors[2] = [0, 255, 0];
@@ -2334,6 +2555,8 @@ mod tests {
                 super_vegeta,
                 pose("battle-vegeta-034", key_of(taken), 2, 2, "art/object/v.webp"),
                 pose("battle-vegeta-035", mirror_of(mirrored), 2, 2, "art/object/v.webp"),
+                pose("battle-vegeta-036", key_of(twice), 2, 2, "art/object/v.webp"),
+                pose("battle-vegeta-037", mirror_of(twice_mirrored), 2, 2, "art/object/v.webp"),
             ],
         );
         // the same pictures twice: with their pixels, and with their poses alone
@@ -2364,11 +2587,30 @@ mod tests {
         keyed(key_of(mirrored), mirrored, (8, 8));
         keyed(key_of(sized), sized, (8, 8));
         keyed(0x0123_4567_89AB_CDEF, new, (8, 8));
+        // the poses of 036 and 037 have a picture of the folder by their art's names already
+        keyed(key_of(twice), twice, (8, 8));
+        keyed(key_of(twice_mirrored), twice_mirrored, (8, 8));
+        for folder in &folders {
+            for name in ["battle-vegeta-036", "battle-vegeta-037"] {
+                let sub = folder.path().join(SUPER_VEGETA_DIR);
+                crate::png::write_rgba(&sub.join(format!("{name}.png")), 8, 8, &[255; 8 * 8 * 4])
+                    .unwrap();
+            }
+        }
         let with_pixels = pack.art_override(folders[0].path());
         let with_poses = pack.art_override(folders[1].path());
-        assert_eq!(with_pixels.objects.len(), 4, "{:?}", with_pixels.refused);
-        assert_eq!(with_poses.objects.len(), 4, "{:?}", with_poses.refused);
-        let (a, b) = (&with_pixels.objects[3], &with_poses.objects[3]);
+        assert_eq!(with_pixels.objects.len(), 10, "{:?}", with_pixels.refused);
+        assert_eq!(with_poses.objects.len(), 10, "{:?}", with_poses.refused);
+        let at = |found: &ArtOverride, text: &str| {
+            let at = found.objects.iter().position(|object| {
+                object.key == key_of(text) && object.id.starts_with(KEYED_PICTURE)
+            });
+            at.unwrap_or_else(|| panic!("{text:?}: {:?}", found.refused))
+        };
+        let (a, b) = (
+            &with_pixels.objects[at(&with_pixels, new)],
+            &with_poses.objects[at(&with_poses, new)],
+        );
         assert_eq!(a.mask, [0b1011], "the pixels' silhouette");
         assert!(b.mask.is_empty(), "no silhouette without the pixels");
         let art = |object: &crate::art_index::Object, folder: &tempfile::TempDir| {
@@ -2384,6 +2626,19 @@ mod tests {
             (b.key, &b.id, b.luma, b.palette, b.width, b.height),
             "the same pose but its silhouette"
         );
+        // beside the index's pose of its key, and of its mirror image's
+        for text in [taken, mirrored] {
+            let (a, b) = (
+                &with_pixels.objects[at(&with_pixels, text)],
+                &with_poses.objects[at(&with_poses, text)],
+            );
+            assert!(b.super_vegeta_only() && b.mask.is_empty());
+            assert_eq!(
+                (a.key, &a.id, a.luma, a.palette, a.width, a.height, art(a, &folders[0])),
+                (b.key, &b.id, b.luma, b.palette, b.width, b.height, art(b, &folders[1])),
+                "the same pose but its silhouette"
+            );
+        }
         assert_eq!(with_pixels.replaced, with_poses.replaced);
         let why = |found: &ArtOverride| -> Vec<String> {
             found
@@ -2401,6 +2656,20 @@ mod tests {
             with_pixels.refused,
             with_poses.refused
         );
+        for (key, name) in [
+            (key_of(twice), "battle-vegeta-036@super-vegeta)".to_owned()),
+            (
+                mirror_of(twice_mirrored),
+                "battle-vegeta-037@super-vegeta), the mirror image".to_owned(),
+            ),
+        ] {
+            assert!(
+                with_poses.refused.iter().any(|reason| reason
+                    .contains(&format!("the index has the pose {key:016X} already ({name}"))),
+                "the pose's own key and mirror image: {:?}",
+                with_poses.refused
+            );
+        }
         assert!(
             with_poses.refused.iter().any(|reason| reason.contains(&format!(
                 ".pose has the key {:016X}, not 0123456789ABCDEF",
@@ -2411,11 +2680,12 @@ mod tests {
         );
         // The pack the game draws finds the pose by its key, with the poses alone too
         let overridden = pack.clone().with_art_override(folders[1].path());
-        assert_eq!(overridden.art.objects_with(key_of(new)), [3]);
+        assert_eq!(overridden.art.objects_with(key_of(new)), [at(&with_poses, new) as u32]);
         // pixels win where both are there
         let sub = folders[1].path().join(SUPER_VEGETA_DIR);
         std::fs::write(sub.join(format!("key-{:016x}.txt", key_of(new))), new).unwrap();
-        assert_eq!(pack.art_override(folders[1].path()).objects[3].mask, [0b1011]);
+        let both = pack.art_override(folders[1].path());
+        assert_eq!(both.objects[at(&both, new)].mask, [0b1011]);
     }
 
     #[test]

@@ -6,7 +6,7 @@
     python3 tools/regress45/run.py --list                  # the scenarios, nothing run
 
 Inputs (never in the repository): the English ROM, the installed HD pack folder, the three saves and the secret
-replays. `--inputs DIR` (or DBZ_REGRESS_INPUTS) takes them from DIR/en.sfc, DIR/pc039/hd/A8CF4F2A/1, DIR/saves and
+replays. `--inputs DIR` (or DBZ_REGRESS_INPUTS) takes them from DIR/en.sfc, DIR/pc0317/hd/A8CF4F2A/1, DIR/saves and
 DIR/secrets/replays; `--rom`, `--pack`, `--saves`, `--replays` (or DBZ_ROM, DBZ_HD_PACK, DBZ_SAVES, DBZ_REPLAYS) name
 each one instead.
 
@@ -77,7 +77,7 @@ def resolve_inputs(a):
     base = a.inputs
     got = {
         'rom': a.rom or (base / 'en.sfc' if base else None),
-        'pack': a.pack or (base / 'pc039/hd/A8CF4F2A/1' if base else None),
+        'pack': a.pack or (base / 'pc0317/hd/A8CF4F2A/1' if base else None),
         'saves': a.saves or (base / 'saves' if base else None),
         'replays': a.replays or (base / 'secrets/replays' if base else None),
     }

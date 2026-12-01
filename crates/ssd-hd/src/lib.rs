@@ -43,6 +43,7 @@ use ssd_oracle::{CgramWrite, Color, FrameLog, LineEntry, OamWrite, VramWrite};
 use std::sync::Arc;
 
 pub use art::art_loads_on_draw;
+pub use art::resolve;
 pub use art::{
     ArtSource, ArtStats, COLOUR_CLASSES, Conditions, DrawCost, Drawn, DrawnPose, Fate, FrameTally,
     Image, ItemKey, KindPixels, PortraitUse, PoseShape, PoseStat, TallyCount, TallyItem,

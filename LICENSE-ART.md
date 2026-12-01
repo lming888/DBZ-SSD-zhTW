@@ -2,10 +2,10 @@
 
 > This is the upstream project's `LICENSE-ART.md`. In it, "this project" means the upstream project,
 > JackRushante/DBZ-Super-Saiya-Densetsu-Rust. The Traditional Chinese edition added only the link to the
-> v0.3.9 release in the first paragraph and the second item of the list below (marked "Added by the
+> v0.3.17 release in the first paragraph and the second item of the list below (marked "Added by the
 > Traditional Chinese edition"); the rest is upstream's text as written.
 
-The HD art pack (`hd-pack.zip`, a separate download of the upstream [v0.3.9 release](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.9)) is licensed under the
+The HD art pack (`hd-pack.zip`, a separate download of the upstream [v0.3.17 release](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.17)) is licensed under the
 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License**
 ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)). The full legal text is at
 <https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode>.

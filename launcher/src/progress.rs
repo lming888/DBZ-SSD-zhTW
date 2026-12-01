@@ -490,7 +490,7 @@ mod tests {
         assert_eq!(bar(100, 400), 250);
         assert_eq!(bar(400, 400), 1000);
         assert_eq!(bar(999, 400), 1000);
-        assert_eq!(bar(484_121_119, 484_121_119), 1000, "no overflow at the pack's size");
+        assert_eq!(bar(493_154_634, 493_154_634), 1000, "no overflow at the pack's size");
         assert_eq!(status_text(Phase::Downloading, 3 * 1024 * 1024, 12 * 1024 * 1024, false), "已下載 3.0／12.0 MB（25%）");
         assert_eq!(status_text(Phase::Verifying, 1, 1, false), "驗證中…");
         assert_eq!(status_text(Phase::Installing, 1, 1, false), "安裝更新中…");

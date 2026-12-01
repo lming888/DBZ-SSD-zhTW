@@ -339,3 +339,23 @@ were green.
   atomic, ends 5 frames later. That is the lockstep's tail window, not a routine difference; the last window of a
   replay now accepts B past the end (the NMIs are still compared).
 Non-recomp runs of these replays end UNVERIFIED (routines called but never run in Rust), as for most replays.
+
+## The defence factor of unit `$3F` and the Enhanced mode's fix (v1.1)
+
+Unit `$3F` (Gohan's Super Saiyan 2) has a defence factor of 0 in its `unit_stats` row (byte 9), where the normal Gohan (`$09`)
+has 30 (`$1E`). The map set-up's copy **06:E8EE** (called from 06:E85C at every load of a save and at the end of every battle)
+puts byte 9 of each member's row into the party record's `+17` at **06:E909** (`LDA $02B21D,X`, `X` = unit * 14; the
+`STA $0B17,Y` follows). The damage an enemy deals divides by the factor (step 3 above), so a record in `$3F` takes 16 777 215
+from the first hit and is knocked out (seen: `forms_real_rom.rs`, the Saibaman's first hit of the reference battle, 6 damage on a
+factor of 30). A factor written into a save does not last: the load copies the row again.
+
+The Enhanced mode, with or without a pack, gives `$3F` the normal Gohan's factor at 06:E909 (`ssd_game` `mods/form_fixes.rs`,
+the hook `mod_form_gohan_defence`); every other unit keeps its row's byte, and the Classic mode installs nothing, so it keeps the
+original's 0. Seen (`crates/ssd-game/tests/forms_fix_real_rom.rs`): after a load and after the reference battle `$3F` has `+17`
+= `$1E` in the Enhanced mode and `$00` in the Classic mode, and the same hit deals it 6 (Enhanced) against 16 777 215 (Classic);
+units `$00`, `$39`, `$3B`, `$09`, `$42`, `$50` and `$4B` load with the same factor in both modes.
+
+Byte 9 has five more readers (a scan of the whole ROM, v1.1 Task 6A); none reads the row of `$3F` in the game, so none is
+hooked: 03:B258 (03:B203, a new member's record, after 00:8AD6 gives the character's base unit), 03:8673 (the form builder
+03:85F0: its table has `$3F` for character 1, but its callers 03:86C1 and 03:D1B6 pass characters 0 and 2 only), 03:BD39
+(03:BCF2, units `$23` and `$24`), 00:8ABB (00:8A69, characters 8 and up) and 01:F75F (the enemy's records).

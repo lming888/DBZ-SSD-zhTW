@@ -23,6 +23,7 @@ mod bp_kaioken;
 pub mod chapter;
 mod families;
 mod features;
+mod form_fixes;
 mod levels;
 mod maps;
 mod party_boosts;
@@ -100,6 +101,8 @@ pub fn hook_entries() -> Vec<HookEntry> {
     // The named features of the packs (`features`): each declines when its slot is not in the image, except the two hooks of
     // Piccolo's return, which carry the Enhanced mode's story fix without the pack as well (`progression`).
     entries.extend(features::hook_entries());
+    // The data fixes of the forms (`form_fixes`): the Enhanced mode's defence factor of Gohan's Super Saiyan 2, without the pack.
+    entries.extend(form_fixes::hook_entries());
     entries
 }
 
@@ -216,10 +219,13 @@ mod tests {
                 "mod_fp_level_up",
                 "mod_fp_level_raise",
                 "mod_fp_exp_carry",
-                "mod_fp_super_saiyan_form",
+                "mod_fp_form_builder",
+                "mod_fp_story_gift",
+                "mod_fp_last_fight_arrival",
                 "mod_fp_trial_win",
                 "mod_fp_trial_exp_carry",
                 "mod_fp_porunga_card",
+                "mod_fp_porunga_wish",
                 "mod_enemy_scaling_stats",
                 "mod_enemy_scaling_exp",
                 "mod_enemy_scaling_pick",
@@ -232,6 +238,7 @@ mod tests {
                 "mod_party_lunch",
                 "mod_party_pick_use",
                 "mod_party_pick_effect",
+                "mod_form_gohan_defence",
             ]
         );
         for entry in &entries {
@@ -319,10 +326,13 @@ mod tests {
                 levels::LEVEL_UP_KEY,
                 levels::RAISE_KEY,
                 levels::EXP_CARRY_KEY,
-                levels::SUPER_SAIYAN_KEY,
+                levels::FORM_KEY,
+                levels::GIFT_KEY,
+                levels::ARRIVAL_KEY,
                 levels::TRIAL_WIN_KEY,
                 levels::TRIAL_EXP_KEY,
                 levels::CARD_KEY,
+                levels::WISH_KEY,
                 scaling::STATS_KEY,
                 scaling::EXP_KEY,
                 scaling::PICK_KEY,
@@ -335,6 +345,7 @@ mod tests {
                 party_boosts::LUNCH_KEY,
                 party_boosts::USE_KEY,
                 party_boosts::EFFECT_KEY,
+                form_fixes::DEFENCE_COPY_KEY,
             ]
         );
     }

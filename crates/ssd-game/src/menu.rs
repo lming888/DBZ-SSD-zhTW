@@ -291,7 +291,8 @@ impl<'a> MenuProbe<'a> {
     /// Whether the open menu takes the next press: the field is free (a press on it opens the
     /// menu), or the menu is drawn and idle. A press before the windows are drawn is lost: the
     /// draw queue is empty when its bit is set (`$0D67`). On the Item list the step says idle, since
-    /// the list stays busy while it is shown.
+    /// the list stays busy while it is shown. While the menu is still opening (`field_state` `$0F`, about 18 frames) it
+    /// takes no command yet, so the press waits for the transition to end.
     #[must_use]
     pub fn ready(&self) -> bool {
         if self.field_free() {

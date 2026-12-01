@@ -8,8 +8,8 @@ use std::sync::Arc;
 /// The memory budget of the background layers' art at the picture's scale, in bytes: the one limit
 /// of their cache. Past it the layer used longest ago goes, one at a time. A frame binds two layers
 /// at most (`bgart::MAX_SLOTS`), and a scene can show three or more in turn: the budget holds them
-/// all. The layers of the shared pack (v0.3.9, 77 layers) are 256 x 176 to 512 x 512 game pixels;
-/// at 8x one of 256 x 176 (art file 1024 x 704) is 2048 x 1408 RGBA, 11 MB, so the budget holds 23
+/// all. The layers of the shared pack (v0.3.17, 77 layers, the same as v0.3.9's) are 256 x 176 to 512 x 512 game
+/// pixels; at 8x one of 256 x 176 (art file 1024 x 704) is 2048 x 1408 RGBA, 11 MB, so the budget holds 23
 /// of them, and one of 512 x 512 is 64 MB, so it holds 4, as many as the cache held before it was
 /// a budget (it was emptied whole past four layers). At 4x it holds 16 of the biggest. A layer kept
 /// by the colour transfer of the last pictures (`ArtState::numbered`) stays in memory until that

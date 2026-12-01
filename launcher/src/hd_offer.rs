@@ -1,5 +1,5 @@
 //! Without an HD art pack beside the launcher, the player is asked whether to download it: upstream's
-//! `hd-pack.zip` of v0.3.9 (not ours: JackRushante/DBZ-Super-Saiya-Densetsu-Rust, CC BY-NC-SA 4.0), from its
+//! `hd-pack.zip` of v0.3.17 (not ours: JackRushante/DBZ-Super-Saiya-Densetsu-Rust, CC BY-NC-SA 4.0), from its
 //! GitHub release, to `hd-pack.zip` beside this `.exe`, where the launcher and the game look for it.
 //!
 //! Nothing is requested before the player answers "download". The download uses the update's transport and checks
@@ -31,20 +31,20 @@ pub struct Pack {
 
 /// The same `hd-pack.zip`, on a release of our public fork, for when upstream's release is gone. On
 /// `github.com` (in [`update::DOWNLOAD_HOSTS`]): no host is added for it.
-pub const MIRROR_URL: &str = "https://github.com/lming888/DBZ-Super-Saiya-Densetsu-Rust/releases/download/hd-pack-v0.3.9/hd-pack.zip";
+pub const MIRROR_URL: &str = "https://github.com/lming888/DBZ-Super-Saiya-Densetsu-Rust/releases/download/hd-pack-v0.3.17/hd-pack.zip";
 
-/// Upstream v0.3.9's `hd-pack.zip` (the one [`crate::HD_PACK_DIGEST`] names).
+/// Upstream v0.3.17's `hd-pack.zip` (the one [`crate::HD_PACK_DIGEST`] names).
 pub const OFFICIAL: Pack = Pack {
-    url: "https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/download/v0.3.9/hd-pack.zip",
+    url: "https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/download/v0.3.17/hd-pack.zip",
     mirror: Some(MIRROR_URL),
     size: crate::HD_PACK_ZIP_BYTES,
     sha256: [
-        0xe5, 0x5c, 0xb0, 0x5d, 0x4c, 0xb9, 0x89, 0x04, 0xd4, 0x89, 0x3b, 0x35, 0x97, 0xa9, 0x0b, 0x72, 0x59, 0x89, 0x3c, 0x34,
-        0x79, 0x7f, 0x3b, 0x8e, 0x5b, 0x5c, 0x1c, 0xd0, 0xb6, 0x21, 0xd4, 0xcc,
+        0xd3, 0x6a, 0x09, 0xcc, 0x18, 0x1e, 0xb1, 0x6b, 0xad, 0x33, 0xe8, 0x6b, 0xb4, 0x2e, 0x14, 0x4f, 0x5b, 0xe0, 0xf0, 0x3c,
+        0x5b, 0x3e, 0x87, 0x86, 0x2f, 0x07, 0x73, 0x3f, 0x05, 0x03, 0x49, 0x1e,
     ],
 };
 /// The release page, named in the question.
-pub const RELEASE_PAGE: &str = "https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.9";
+pub const RELEASE_PAGE: &str = "https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.17";
 /// In the launcher's folder: the player's last answer.
 pub const STATE_FILE: &str = "hd-pack-offer.txt";
 /// The name the launcher and the game look for beside the `.exe` (`hd_pack_in`, upstream `install::find_source`).
@@ -165,7 +165,7 @@ pub fn run(
 /// What `--hd-pack` did, for the message box and `last-run.log`.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Demand {
-    /// The v0.3.9 pack is beside the launcher already: nothing asked, nothing downloaded.
+    /// The v0.3.17 pack is beside the launcher already: nothing asked, nothing downloaded.
     AlreadyThere,
     /// The player said no: nothing downloaded, nothing changed.
     Declined,
@@ -205,14 +205,14 @@ pub fn run_on_demand(
 }
 
 /// The question of `--hd-pack`: "下載" / "取消" in a task dialog, or (`yes_no`) rfd's OK / cancel. `old`: a pack
-/// beside the launcher that is not v0.3.9: `hd-pack.zip` itself, or another one (left as it is; `hd-pack.zip` is
+/// beside the launcher that is not v0.3.17: `hd-pack.zip` itself, or another one (left as it is; `hd-pack.zip` is
 /// taken first). Which backup name an `hd-pack.zip` gets is known only when the download is placed ([`place`]).
 pub fn demand_text(pack: &Pack, exe_dir: &Path, old: Option<&Path>, yes_no: bool) -> String {
     let target = exe_dir.join(FILE_NAME);
     let old = match old {
         None => String::new(),
-        Some(p) if p == target => "現有的 hd-pack.zip 不是 v0.3.9。\n\n".to_owned(),
-        Some(p) => format!("exe 旁的美術包不是 v0.3.9：{}\n新下載的 hd-pack.zip 會優先使用，這個檔不會被改動。\n\n", p.display()),
+        Some(p) if p == target => "現有的 hd-pack.zip 不是 v0.3.17。\n\n".to_owned(),
+        Some(p) => format!("exe 旁的美術包不是 v0.3.17：{}\n新下載的 hd-pack.zip 會優先使用，這個檔不會被改動。\n\n", p.display()),
     };
     let kept = format!(
         "放新檔時若 exe 旁已有 hd-pack.zip，會先把它改名保留為 {BACKUP_NAME}（已被佔用就用 {BACKUP_NAME}2、{BACKUP_NAME}3……），\
@@ -222,7 +222,7 @@ pub fn demand_text(pack: &Pack, exe_dir: &Path, old: Option<&Path>, yes_no: bool
     format!(
         "要下載 HD 高畫質美術包嗎？\n\n{old}\
          美術包是上游作者 JackRushante（DBZ-Super-Saiya-Densetsu-Rust）的作品，不是本繁中版的內容，\
-         授權 CC BY-NC-SA 4.0。從上游的 GitHub 發行頁下載 v0.3.9 的 hd-pack.zip（上游抓不到時會改從備援下載；約 {:.0} MB，可能要幾分鐘，\
+         授權 CC BY-NC-SA 4.0。從上游的 GitHub 發行頁下載 v0.3.17 的 hd-pack.zip（上游抓不到時會改從備援下載；約 {:.0} MB，可能要幾分鐘，\
          可隨時取消）。不論從哪裡下載，啟動器都會自己核對檔案大小與 SHA-256，和上游原檔完全相同才放在：\n{}\n\n{kept}{buttons}按下載之前不會連網。發行頁：{RELEASE_PAGE}",
         pack.size as f64 / (1024.0 * 1024.0),
         exe_dir.join(FILE_NAME).display()
@@ -360,7 +360,7 @@ pub fn prompt_text(pack: &Pack, exe_dir: &Path, yes_no: bool) -> String {
     format!(
         "沒有找到 HD 高畫質美術包。要下載嗎？\n\n\
          美術包是上游作者 JackRushante（DBZ-Super-Saiya-Densetsu-Rust）的作品，不是本繁中版的內容，\
-         授權 CC BY-NC-SA 4.0。從上游的 GitHub 發行頁下載 v0.3.9 的 hd-pack.zip（上游抓不到時會改從備援下載；約 {:.0} MB，可能要幾分鐘，\
+         授權 CC BY-NC-SA 4.0。從上游的 GitHub 發行頁下載 v0.3.17 的 hd-pack.zip（上游抓不到時會改從備援下載；約 {:.0} MB，可能要幾分鐘，\
          可隨時取消）。不論從哪裡下載，啟動器都會自己核對檔案大小與 SHA-256，和上游原檔完全相同才放在：\n{}\n\n\
          {buttons}不下載也能玩，畫面用原版像素。發行頁：{RELEASE_PAGE}",
         pack.size as f64 / (1024.0 * 1024.0),
@@ -392,10 +392,10 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
 
-    const URL: &str = "https://github.com/up/stream/releases/download/v0.3.9/hd-pack.zip";
+    const URL: &str = "https://github.com/up/stream/releases/download/v0.3.17/hd-pack.zip";
     const ASSET: &str = "https://release-assets.githubusercontent.com/asset/9";
 
-    const MIRROR: &str = "https://github.com/fork/stream/releases/download/hd-pack-v0.3.9/hd-pack.zip";
+    const MIRROR: &str = "https://github.com/fork/stream/releases/download/hd-pack-v0.3.17/hd-pack.zip";
     const MIRROR_ASSET: &str = "https://release-assets.githubusercontent.com/asset/10";
 
     fn pack_of(bytes: &[u8]) -> Pack {
@@ -553,9 +553,11 @@ mod tests {
 
     #[test]
     fn the_official_pack_is_the_one_the_launcher_expects() {
-        assert_eq!(OFFICIAL.size, 484_121_119);
-        assert_eq!(crate::hex(&OFFICIAL.sha256), "e55cb05d4cb98904d4893b3597a90b7259893c34797f3b8e5b5c1cd0b621d4cc");
-        assert!(OFFICIAL.url.ends_with("/v0.3.9/hd-pack.zip"));
+        assert_eq!(OFFICIAL.size, 493_154_634);
+        assert_eq!(crate::hex(&OFFICIAL.sha256), "d36a09cc181eb16bad33e86bb42e144f5be0f03c5b3e87862f07733f0503491e");
+        assert!(OFFICIAL.url.ends_with("/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/download/v0.3.17/hd-pack.zip"));
+        assert!(MIRROR_URL.ends_with("/releases/download/hd-pack-v0.3.17/hd-pack.zip"));
+        assert!(RELEASE_PAGE.ends_with("/releases/tag/v0.3.17"));
         assert!(update::DOWNLOAD_HOSTS.contains(&update::https_host(OFFICIAL.url).unwrap().as_str()));
     }
 
@@ -567,8 +569,8 @@ mod tests {
         assert_eq!(crate::hd_pack_in(&dir.0), None);
         std::fs::write(dir.0.join(PART_NAME), b"partial").unwrap();
         assert_eq!(crate::hd_pack_in(&dir.0), None, "a partial download is no pack");
-        std::fs::write(dir.0.join("hd-pack-v0.3.9.zip"), b"zip").unwrap();
-        assert_eq!(crate::hd_pack_in(&dir.0), Some(dir.0.join("hd-pack-v0.3.9.zip")));
+        std::fs::write(dir.0.join("hd-pack-v0.3.17.zip"), b"zip").unwrap();
+        assert_eq!(crate::hd_pack_in(&dir.0), Some(dir.0.join("hd-pack-v0.3.17.zip")));
         std::fs::write(dir.0.join(FILE_NAME), b"zip").unwrap();
         assert_eq!(crate::hd_pack_in(&dir.0), Some(dir.0.join(FILE_NAME)));
         let state = dir.0.join(STATE_FILE);
@@ -746,7 +748,7 @@ mod tests {
         assert_eq!(read_state(&state), Some(Answer::Never));
     }
 
-    /// Why: with the v0.3.9 pack beside the launcher, `--hd-pack` says so: no question, no request.
+    /// Why: with the v0.3.17 pack beside the launcher, `--hd-pack` says so: no question, no request.
     #[test]
     fn on_demand_with_the_pack_there_makes_no_request() {
         let dir = scratch("hd-demand-there");
@@ -789,7 +791,7 @@ mod tests {
         path
     }
 
-    /// Why: an `hd-pack.zip` that was there (not v0.3.9, maybe the player's own) is kept, byte for byte, under
+    /// Why: an `hd-pack.zip` that was there (not v0.3.17, maybe the player's own) is kept, byte for byte, under
     /// `hd-pack.zip.old`, which neither the launcher nor the game take for a pack.
     #[test]
     fn a_replaced_pack_is_kept_under_the_backup_name() {
@@ -903,16 +905,16 @@ mod tests {
     fn the_on_demand_question_says_whose_it_is_how_big_and_where() {
         for yes_no in [false, true] {
             let text = demand_text(&OFFICIAL, Path::new("C:/Games/DBZ"), None, yes_no);
-            for words in ["上游作者", "不是本繁中版的內容", "CC BY-NC-SA 4.0", "約 462 MB", "hd-pack.zip", "按下載之前不會連網", "上游抓不到時會改從備援下載", "核對檔案大小與 SHA-256"] {
+            for words in ["上游作者", "不是本繁中版的內容", "CC BY-NC-SA 4.0", "v0.3.17 的 hd-pack.zip", "約 470 MB", "hd-pack.zip", "按下載之前不會連網", "上游抓不到時會改從備援下載", "核對檔案大小與 SHA-256"] {
                 assert!(text.contains(words), "{words}: {text}");
             }
             assert_eq!(text.contains("「確定」"), yes_no);
         }
         let other = demand_text(&OFFICIAL, Path::new("C:/D"), Some(Path::new("C:/D/hd-pack-v0.3.8.zip")), false);
-        assert!(other.contains("不是 v0.3.9") && other.contains("不會被改動"), "{other}");
+        assert!(other.contains("不是 v0.3.17") && other.contains("不會被改動"), "{other}");
         let dir = scratch("hd-demand-text");
         let replaced = demand_text(&OFFICIAL, &dir.0, Some(&dir.0.join(FILE_NAME)), false);
-        assert!(replaced.contains("不是 v0.3.9") && replaced.contains("改名保留為 hd-pack.zip.old") && replaced.contains("不會自動刪除"), "{replaced}");
+        assert!(replaced.contains("不是 v0.3.17") && replaced.contains("改名保留為 hd-pack.zip.old") && replaced.contains("不會自動刪除"), "{replaced}");
         let none = demand_text(&OFFICIAL, &dir.0, None, false);
         assert!(none.contains("若 exe 旁已有 hd-pack.zip，會先把它改名保留"), "{none}");
         assert_eq!(demand_buttons(), ["下載", "取消"]);
@@ -922,7 +924,7 @@ mod tests {
     fn the_question_says_whose_it_is_how_big_and_where() {
         for yes_no in [false, true] {
             let text = prompt_text(&OFFICIAL, Path::new("C:/Games/DBZ"), yes_no);
-            for words in ["上游作者", "不是本繁中版的內容", "CC BY-NC-SA 4.0", "約 462 MB", "hd-pack.zip", "不再詢問", "下次開啟再問", "上游抓不到時會改從備援下載", "核對檔案大小與 SHA-256"] {
+            for words in ["上游作者", "不是本繁中版的內容", "CC BY-NC-SA 4.0", "v0.3.17 的 hd-pack.zip", "約 470 MB", "hd-pack.zip", "不再詢問", "下次開啟再問", "上游抓不到時會改從備援下載", "核對檔案大小與 SHA-256"] {
                 assert!(text.contains(words), "{words}: {text}");
             }
             assert_eq!(text.contains("「是」"), yes_no);

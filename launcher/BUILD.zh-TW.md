@@ -30,7 +30,7 @@ cargo build --release -p ssd-app
 | `licenses\*` | `translations\zh-tw\licenses\` | 建議 |
 | `symbols.toml` | `re\symbols.toml` | 否 |
 | `PATCH_NOTES.txt` | 版本說明，不在本分支裡；沒有也能建 | 否 |
-| `art-override\*.png`、`art-override\super-vegeta\*.png` | 超級達爾去墊肩成品（super-vegeta\ 是超級達爾專用圖；改作自 HD 美術包原圖的圖由 Ming 以 Google Gemini 圖像模型編輯，CC BY-NC-SA 4.0，`gallery-party-piccolo-u01-061.png`、`variants\battle-goku-ssj-020.png`、`super-vegeta\key-*.png` 與 `ssj-lightning\` 除外，見 `LICENSE-ART.txt`；與美術包原圖同尺寸、RGBA）。定稿前不在本分支裡，由打包的人放入 | 是（至少一張，`build.rs` 檢查） |
+| `art-override\*.png`、`art-override\super-vegeta\*.png` | 超級達爾去墊肩成品（super-vegeta\ 是超級達爾專用圖；改作自 HD 美術包原圖的圖由 Ming 以 Google Gemini 圖像模型編輯，CC BY-NC-SA 4.0，`gallery-party-piccolo-u01-061.png`、`variants\battle-goku-ssj-020.png`、`super-vegeta\key-*.png`、`ssj-lightning\` 與 `super-gohan\`（47 張：15 張是賽魯篇的美術、16 張由 AI 生成、16 張由這 31 張裁切或翻轉而成）除外，見 `LICENSE-ART.txt`；與美術包原圖同尺寸、RGBA）。定稿前不在本分支裡，由打包的人放入 | 是（至少一張，`build.rs` 檢查） |
 
 在 repo 根目錄用 PowerShell：
 

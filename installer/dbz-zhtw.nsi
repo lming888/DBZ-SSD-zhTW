@@ -664,7 +664,7 @@ FunctionEnd
 !macro WRITE_SHORTCUTS
   CreateDirectory "${SM_DIR}"
   CreateShortcut "${SM_DIR}\${PRODUCT}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
-  CreateShortcut "${SM_DIR}\${HDPACK_LNK}.lnk" "$INSTDIR\${EXE_NAME}" "--hd-pack" "$INSTDIR\${EXE_NAME}" 0 SW_SHOWNORMAL "" "下載 HD 美術包（上游 v0.3.9 的 hd-pack.zip），不開始遊戲"
+  CreateShortcut "${SM_DIR}\${HDPACK_LNK}.lnk" "$INSTDIR\${EXE_NAME}" "--hd-pack" "$INSTDIR\${EXE_NAME}" 0 SW_SHOWNORMAL "" "下載 HD 美術包（上游 v0.3.17 的 hd-pack.zip），不開始遊戲"
   CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXE_NAME}" "" "$INSTDIR\${EXE_NAME}" 0
 !macroend
 
@@ -1441,8 +1441,8 @@ FunctionEnd
 ; ---- HD 高畫質美術包 ----
 ; 對照圖：ui/hd/plain_<dpi>.bmp、art_<dpi>.bmp（ui/make_hd_compare.py，遊戲實際截圖：story-1 重播第 8700 格，同一格
 ; 沒有美術包與有美術包各畫一次，裁同一範圍：悟空全身與周圍的天空和雲）。
-; 說明的每一句對到啟動器（launcher/src/hd_offer.rs）：上游 JackRushante 的作品、CC BY-NC-SA 4.0；約 462 MB
-; （HD_PACK_ZIP_BYTES 484,121,119）；下載中可取消；大小與 SHA-256 和上游原檔相同才放到 exe 旁；上游拿不到時改從備援
+; 說明的每一句對到啟動器（launcher/src/hd_offer.rs）：上游 JackRushante 的作品、CC BY-NC-SA 4.0；約 470 MB
+; （HD_PACK_ZIP_BYTES 493,154,634）；下載中可取消；大小與 SHA-256 和上游原檔相同才放到 exe 旁；上游拿不到時改從備援
 ; 網址下載（啟動器的 MIRROR_URL）；不下載也能玩、畫面用原版像素；之後可從開始功能表「下載 HD 美術包」（--hd-pack）。
 Var HdWanted   ; 1 = 完成時跑 --hd-pack（FinishRun／FinishLeave）
 Var HdHave     ; 安裝位置已經有的美術包（HdFind），空字串 = 沒有
@@ -1562,7 +1562,7 @@ Function HdPageShow
     StrCpy $HdBox 0
   ${Else}
     ; 手動換行，每行最多 19 個全形字（Windows 100% 時這一欄約 21 個：頁寬約 450 px 減去 180 px 的圖），斷在標點
-    ${NSD_CreateLabel} $R9 0 $R1 $R8 "這一包是上游作者 JackRushante 的作品，$\r$\n授權 CC BY-NC-SA 4.0，$\r$\n不是本繁中版的內容，所以安裝檔裡沒有。$\r$\n$\r$\n約 462 MB，安裝完成後才下載，$\r$\n可隨時取消；現在不下載，$\r$\n之後也可以從開始功能表下載。$\r$\n$\r$\n下載後程式會核對檔案大小與 SHA-256，$\r$\n和上游原檔完全相同才使用；$\r$\n上游抓不到時會改從備援下載。"
+    ${NSD_CreateLabel} $R9 0 $R1 $R8 "這一包是上游作者 JackRushante 的作品，$\r$\n授權 CC BY-NC-SA 4.0，$\r$\n不是本繁中版的內容，所以安裝檔裡沒有。$\r$\n$\r$\n約 470 MB，安裝完成後才下載，$\r$\n可隨時取消；現在不下載，$\r$\n之後也可以從開始功能表下載。$\r$\n$\r$\n下載後程式會核對檔案大小與 SHA-256，$\r$\n和上游原檔完全相同才使用；$\r$\n上游抓不到時會改從備援下載。"
     Pop $R0
     ; 說明照它需要的高度（SkinTextH，和 SkinPage 量的一樣），核取方塊緊接在下面。不先給左欄的高度再讓 SkinPage
     ; 加高：加高時下面的控制項都會往下移，左欄下面那張圖也會被移走

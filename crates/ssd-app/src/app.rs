@@ -4825,14 +4825,27 @@ mod tests {
         let digest =
             reference.shown.values().fold(0_u64, |sum, crc| sum.rotate_left(5) ^ u64::from(*crc));
         println!("speed 1: {} pictures, digest {digest:016x}", reference.shown.len());
-        for (name, speed) in [
-            ("1.5x", ssd_game::gameplay::BATTLE_TEMPO),
-            ("2x", ssd_game::gameplay::BATTLE_TEMPO_2X),
+        // The frames of the reference battle at speed 1 (one window frame each)
+        let battle_frames = u32::try_from(reference.costs.len()).unwrap();
+        // The window frames of two are a share of the battle's frames, not a fixed count: the count follows how long the
+        // script's battle lasts, and that changed with the menu timing of upstream's #22 (Talk and Look, commit 156c0cd),
+        // which moved where the script's presses land: the same battle took 1752 frames before and takes 1458 since, so
+        // the window frames of two went from 552 to 460 at 1.5 times (876 to 729 at 2 times) with the pacer unchanged. The
+        // share did not move: 460 / 1458 = 0.316 at 1.5 times (552 / 1752 = 0.315 before) and 729 / 1458 = 0.500 at 2
+        // times. The least asked is that share less about a tenth (in per mille of the battle's frames).
+        for (name, speed, least_share) in [
+            ("1.5x", ssd_game::gameplay::BATTLE_TEMPO, 280_u32),
+            ("2x", ssd_game::gameplay::BATTLE_TEMPO_2X, 450),
         ] {
             let tempo = battle_speed_run(&rom, Some(speed), false, 2);
+            println!(
+                "{name}: {} window frames of two in {battle_frames} battle frames ({:.3})",
+                tempo.pairs,
+                f64::from(tempo.pairs) / f64::from(battle_frames)
+            );
             assert!(
-                tempo.pairs > 500,
-                "{name}: window frames of two in the battle: {}",
+                battle_frames > 0 && tempo.pairs * 1000 >= battle_frames * least_share,
+                "{name}: window frames of two in the battle: {} of {battle_frames} battle frames, at least {least_share} per mille",
                 tempo.pairs
             );
             assert_eq!(tempo.wram, reference.wram, "{name}: the same game");
@@ -5222,5 +5235,19 @@ mod tests {
         assert!(!state.hd_swallow_b);
         let next_press = swallow_hd_buttons(&mut state, held_b);
         assert!(next_press.b);
+    }
+
+    #[test]
+    fn swallow_hd_buttons_passes_the_pad_through_when_there_is_no_hd_layer() {
+        // Classic has no HD layer: its joypad goes through untouched, and no latch is left from an earlier run.
+        let mut state =
+            WindowState::new(Controls::new(HooksArg::Original, HooksSwitch::Allowed, false, false));
+        assert!(state.hd.is_none());
+        state.hd_swallow_a = true;
+        state.hd_swallow_b = true;
+        let held = Joypad { a: true, b: true, up: true, start: true, ..Joypad::default() };
+        assert_eq!(swallow_hd_buttons(&mut state, held), held, "the pad is as it was");
+        assert!(!state.hd_swallow_a && !state.hd_swallow_b, "a latch of another run is cleared");
+        assert_eq!(swallow_hd_buttons(&mut state, Joypad::default()), Joypad::default());
     }
 }

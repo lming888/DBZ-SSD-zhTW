@@ -235,9 +235,9 @@ Download from the upstream [Releases](https://github.com/JackRushante/DBZ-Super-
 - **`dbz-ssd-recompiled-windows.zip`**: the game. It holds `ssd-recompiled.exe`, `Play Classic.bat`,
   `Play Remastered.bat`, `Set up my ROM.bat`, a quickstart and the licences. It is built without the recompiled
   code (that is made from *your* ROM, [see below](#the-recompiled-build)).
-- **`hd-pack.zip`** (about 460 MB, optional, for the Remastered mode): the HD art, over 10,000
-  pictures, from the upstream [v0.3.9 release](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.9)
-  (v0.3.10 to v0.3.15 use the same pack). Put it **next to
+- **`hd-pack.zip`** (about 470 MB, optional, for the Remastered mode): the HD art, over 10,000
+  pictures, from the upstream [v0.3.17 release](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.17).
+  Put it **next to
   `ssd-recompiled.exe` without unpacking it**.
 - **`dbz-ssd-recompiled-android.apk`** (optional): the game for Android phones and tablets (64-bit ARM, Android 8 or
   later), see [Android](#android).

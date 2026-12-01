@@ -2,7 +2,7 @@
 # Copy the files the launcher embeds into assets/ (see assets/README.md), before a build.
 # Usage: fetch_assets.sh <src> [--with-ips]   (or DBZ_ASSETS_SRC=<src> fetch_assets.sh [--with-ips])
 #   <src>: a folder holding zh-tw.tsv, ui-zh-tw.tsv, zh-hk.tsv, ui-zh-hk.tsv (Taiwan's and Hong Kong's tables), fonts/, art-override/ (and its super-vegeta/ with its key-<key>.pose,
-#   goku/, ending-goku/, variants/, ssj-lightning/, mode7/<content key>/) and
+#   goku/, ending-goku/, variants/, ssj-lightning/, super-gohan/, mode7/<content key>/) and
 #   win/dbz-ssd-recompiled-windows-v2/ (layout in
 #   assets/README.md). --with-ips only for a private `--features bundle-ips` build; without that feature
 #   build.rs leaves an assets/dbz102.ips out of the exe anyway. <src>/voice/ssj-transform.wav (the voice of Goku's first
@@ -53,9 +53,10 @@ cp "${art[@]}" "$a/art-override/"
 # and the PNGs of its folders super-vegeta/ (patch 0049, Super Vegeta's own pictures of Vegeta's poses), goku/ (patch 0051,
 # the normal Goku's of Super Saiyan poses), ending-goku/ (Goku's pictures for the ending's flight with Gohan only),
 # variants/ (pose variants: the pack's picture grown by 76 px on each side) and ssj-lightning/ (frame-1.png to frame-4.png,
-# the lightning drawn over the picture while Goku first becomes a Super Saiyan, the game's ssd_hd::lightning::DIR),
-# each replaced the same way; a folder <src> lacks is left empty
-for sub in super-vegeta goku ending-goku variants ssj-lightning; do
+# the lightning drawn over the picture while Goku first becomes a Super Saiyan, the game's ssd_hd::lightning::DIR) and
+# super-gohan/ (Super Saiyan 2 Gohan's own pictures, the game's ssd_hd::pack::SUPER_GOHAN_DIR: only its PNGs, never a
+# README.md beside them), each replaced the same way; a folder <src> lacks is left empty
+for sub in super-vegeta goku ending-goku variants ssj-lightning super-gohan; do
   mkdir -p "$a/art-override/$sub"
   rm -f "$a/art-override/$sub"/*.png(N)
   pics=( "$src/art-override/$sub"/*.png(N) )

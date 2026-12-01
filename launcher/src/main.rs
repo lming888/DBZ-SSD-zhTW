@@ -21,7 +21,8 @@
 //!    data folder. `--selftest` only lists what would be removed.
 //!    The bundled `art-override/` pictures (Super Vegeta without his shoulder pads, drawn by the game in place of the HD
 //!    pack's: patch 0047) are written once into the data folder's `art-override\` ([`install_art_override`]): a picture
-//!    the player removed or changed is left so. `--selftest` only says what it would do.
+//!    the player removed or changed is left so. `--selftest` only says what it would do. Those of `art-override/super-gohan/`
+//!    (Super Saiyan 2 Gohan's own pictures) go into `art-override\super-gohan\` the same way.
 //! 2. Without a cached ROM (`<data dir>\cache\rom\canonical.sfc`), the player picks the ROM and the
 //!    game is run once headless to cache it.
 //! 3. The game runs: `--mode enhanced --hd-scale 4`, plus `--install-hd-pack` when an
@@ -807,7 +808,8 @@ const ART_OVERRIDE: &str = "art-override";
 /// (`<data dir>\art-override\super-vegeta\<art id>.png`, the game's `ssd_hd::pack::SUPER_VEGETA_DIR`, patch 0049): drawn
 /// only in Super Vegeta's colours, so Vegeta keeps his pads and his black hair.
 const ART_SUPER_VEGETA: &str = "super-vegeta";
-/// The start of the names, in [`ART_SUPER_VEGETA`], of a picture of a pose the pack has no art for and of its pose:
+/// The start of the names, in [`ART_SUPER_VEGETA`], of a picture of a pose recognised by its key (a pose the 0.3.9 pack has
+/// no art for and the 0.3.17 pack has; Super Vegeta's colours draw our picture first) and of its pose:
 /// `key-<key>.png` beside `key-<key>.pose`, `<key>` the pose's 16 hexadecimal digits (the game's
 /// `ssd_hd::pack::KEYED_PICTURE` and `KEYED_POSE_EXTENSION`: what the pose is, without the original sprite's pixels
 /// `key-<key>.txt`, which a release never ships).
@@ -824,6 +826,10 @@ const ART_ENDING_GOKU: &str = "ending-goku";
 /// `ssd_hd::pack::VARIANTS_DIR`): each the pack's picture grown by 76 pixels on each side, drawn in every frame in place of
 /// the art of its name (the Super Saiyan Goku's raised hair, for poses the pack has no variant of).
 const ART_VARIANTS: &str = "variants";
+/// The folder in [`ART_OVERRIDE`] of Super Saiyan 2 Gohan's own pictures (`<data dir>\art-override\super-gohan\<art id>.png`,
+/// the game's `ssd_hd::pack::SUPER_GOHAN_DIR`): each the pack's picture of its name grown by 20 art pixels on each side (the
+/// game's `SUPER_GOHAN_MARGIN`), drawn only while a party record has unit `$3F`, so the normal Gohan keeps the pack's.
+const ART_SUPER_GOHAN: &str = "super-gohan";
 /// The folder in [`ART_OVERRIDE`] of the lightning of Goku's first Super Saiyan transformation
 /// (`<data dir>\art-override\ssj-lightning\frame-1.png` to `frame-4.png`, the game's `ssd_hd::lightning::DIR`): drawn over
 /// the whole Enhanced picture while the transformation goes on, in turn when there are several.
@@ -841,7 +847,7 @@ const ART_MODE7_FILES: &[&str] = &["palette.txt", "replace"];
 const ART_MARKER: &str = ".launcher-art";
 /// The note written beside the pictures in `art-override\`: where they come from, their licence, and how to go back.
 const ART_LICENSE_FILE: &str = "LICENSE-ART.txt";
-const ART_LICENSE: &str = "超級達爾去墊肩美術、克林光頭美術、普通悟空黑髮美術與超賽悟空豎髮美術（art-override）\r\n\r\n\
+const ART_LICENSE: &str = "超級達爾去墊肩美術、克林光頭美術、普通悟空黑髮美術、超賽悟空豎髮美術與超級賽亞人2 悟飯戰鬥圖（art-override）\r\n\r\n\
 這個資料夾裡的 PNG（超級達爾的戰鬥姿勢與碎片、選指令時超級達爾的正面站姿 gallery-party-piccolo-u01-055（圖名是比克，\
 畫的是超級達爾），以及龜仙屋裡布瑪與克林同一張的待機圖 field-party-groups-000／001），子資料夾 super-vegeta 裡的 PNG（美術包只有普通達爾圖的超級達爾姿勢，\
 以及 GAME OVER 字幕上飛過的超級達爾 gallery-fx-1118，遊戲只在超級達爾的配色時使用，普通達爾照舊），子資料夾 goku 裡的 PNG（美術包只有超級賽亞人圖的普通悟空姿勢，\
@@ -890,8 +896,12 @@ key-b2bb355b0c6409f2.png：超級達爾閃開龜派氣功的背面、肉搏閃�
 同資料夾既有的圖裁出，原作圖像權利屬原權利人，非商業同人圖。同名的 .pose 只記姿勢的鍵值、大小、用到的色號與鏡像鍵值（不含原版像素），遊戲用它核對姿勢。\r\n\r\n\
 art-override/ssj-lightning 裡的 PNG：悟空第一次變身超級賽亞人時疊在畫面上的閃電（2026-11），AI 生成的電弧素材，\
 未取自原作或美術包。\r\n\r\n\
-刪掉這個資料夾（save\\art-override，連同 super-vegeta、goku、ending-goku、variants、ssj-lightning 與 mode7）即回到 HD 美術包的原圖；\
-只刪 variants 就只回到美術包的扁髮。啟動器不會再寫回來。\r\n";
+art-override/super-gohan 裡的 PNG：超級賽亞人2 悟飯（預覽）的 47 張戰鬥圖：15 張是本專案賽魯篇的美術，經作者授權隨本專案以非商業方式散布；\
+16 張由 AI 生成，以上游 HD 美術包的原圖為姿勢依據、以前述美術為角色依據，程式只做去背與縮放；\
+其餘 16 張由這 31 張裁切或翻轉而成，用在角色只露出一部分或上下顛倒的畫面。\
+畫布是 HD 美術包同名原圖四邊各加 20 像素，遊戲只在隊伍裡有超級賽亞人2 悟飯時使用，一般悟飯照舊。\r\n\r\n\
+刪掉這個資料夾（save\\art-override，連同 super-vegeta、goku、ending-goku、variants、super-gohan、ssj-lightning 與 mode7）\
+即回到 HD 美術包的原圖；只刪 variants 就只回到美術包的扁髮；只刪 super-gohan 就回到美術包的一般悟飯圖。啟動器不會再寫回來。\r\n";
 
 /// Sets up `pictures` (each a file name and its bytes) in `dir` (the data folder's `art-override\`): a picture not yet in
 /// [`ART_MARKER`] is written and noted, unless a file of that name with other bytes is there (the player's own: left and
@@ -917,7 +927,7 @@ fn install_art_override(dir: &Path, pictures: &[(&str, &[u8])], apply: bool) -> 
     for &(file, bytes) in pictures {
         let sha = hex(&Sha256::digest(bytes));
         // `file` is a name in `dir`, `super-vegeta/<name>` (patch 0049), `goku/<name>` (patch 0051), `ending-goku/<name>`,
-        // `variants/<name>` or `mode7/<content key>/<name>`
+        // `variants/<name>`, `super-gohan/<name>` or `mode7/<content key>/<name>`
         let target = file.split('/').fold(dir.to_path_buf(), |path, part| path.join(part));
         let on_disk = std::fs::read(&target).ok().map(|b| hex(&Sha256::digest(&b)));
         let written = noted.iter().find(|(f, _)| f == file).map(|(_, s)| s.as_str());
@@ -987,7 +997,8 @@ fn set_up_art_override(apply: bool) -> Result<Vec<String>, String> {
 
 /// Of the bundle's files (`path`, bytes), the ones written into `art-override\`, by their path there: the PNGs of
 /// `art-override/`, of its `super-vegeta/` (patch 0049), of its `goku/` (patch 0051), of its `ending-goku/` (the ending's
-/// flight), of its `variants/` (the pose variants) and of its `ssj-lightning/` (the transformation's lightning), the PNGs, `palette.txt` and `replace` of each plane's folder `mode7/<content key>/` (the Mode 7 planes),
+/// flight), of its `variants/` (the pose variants), of its `ssj-lightning/` (the transformation's lightning) and of its
+/// `super-gohan/` (Super Saiyan 2 Gohan's own pictures; its README.md is not one of them), the PNGs, `palette.txt` and `replace` of each plane's folder `mode7/<content key>/` (the Mode 7 planes),
 /// the poses `key-<key>.pose` of `super-vegeta/` ([`ART_KEYED`]: the game reads them beside `key-<key>.png`)
 /// and [`ART_LICENSE_FILE`], the
 /// pictures' licence and how to go back (the game reads only the PNGs, those poses and the files of the planes). A file of
@@ -996,7 +1007,7 @@ fn art_override_pictures<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])
     let prefix = format!("{ART_OVERRIDE}/");
     let in_folder = |file: &str| {
         !file.contains('/')
-            || [ART_SUPER_VEGETA, ART_GOKU, ART_ENDING_GOKU, ART_VARIANTS, ART_SSJ_LIGHTNING].iter().any(|folder| {
+            || [ART_SUPER_VEGETA, ART_GOKU, ART_ENDING_GOKU, ART_VARIANTS, ART_SSJ_LIGHTNING, ART_SUPER_GOHAN].iter().any(|folder| {
                 file.strip_prefix(folder)
                     .and_then(|rest| rest.strip_prefix('/'))
                     .is_some_and(|name| !name.contains('/'))
@@ -1034,7 +1045,7 @@ fn art_override_pictures<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])
 
 /// How many of `pictures` (the files of [`art_override_pictures`]) are PNGs of `art-override\` itself and of each of its
 /// folders, for the selftest: `art override folders: top N, super-vegeta N, goku N, ending-goku N, variants N,
-/// ssj-lightning N, mode7 N`.
+/// ssj-lightning N, mode7 N, super-gohan N`.
 fn art_override_folders(pictures: &[(&str, &[u8])]) -> String {
     let pngs = |folder: Option<&str>| {
         pictures
@@ -1047,7 +1058,7 @@ fn art_override_folders(pictures: &[(&str, &[u8])]) -> String {
             .count()
     };
     let mut line = format!("art override folders: top {}", pngs(None));
-    for folder in [ART_SUPER_VEGETA, ART_GOKU, ART_ENDING_GOKU, ART_VARIANTS, ART_SSJ_LIGHTNING, ART_MODE7] {
+    for folder in [ART_SUPER_VEGETA, ART_GOKU, ART_ENDING_GOKU, ART_VARIANTS, ART_SSJ_LIGHTNING, ART_MODE7, ART_SUPER_GOHAN] {
         line.push_str(&format!(", {folder} {}", pngs(Some(folder))));
     }
     line
@@ -1385,13 +1396,15 @@ fn hd_pack_in(dir: &Path) -> Option<PathBuf> {
     zips.pop()
 }
 
-/// The HD art pack the launcher expects: upstream v0.3.9's `hd-pack.zip` (484,121,119 bytes; v0.3.10 to v0.3.15 ship no
-/// newer one), whose `hd-pack.toml` says `digest = "0EF46E0B"` and `revision = "2"`. An older pack lacks the art the
-/// game's patches use (Super Saiyan Goku's raised hair, the portraits fixed by patch 0025).
-const HD_PACK_DIGEST: &str = "0EF46E0B";
+/// The HD art pack the launcher expects: upstream v0.3.17's `hd-pack.zip` (493,154,634 bytes), whose `hd-pack.toml`
+/// says `digest = "0F3E63A6"` and `revision = "2"`. An older pack lacks art the game draws: v0.3.9's (the same
+/// revision, another digest) the about 270 battle poses upstream redrew or drew for the first time in v0.3.17; one
+/// before v0.3.9 also the art the game's patches use (Super Saiyan Goku's raised hair, the portraits fixed by
+/// patch 0025).
+const HD_PACK_DIGEST: &str = "0F3E63A6";
 const HD_PACK_REVISION: &str = "2";
-const HD_PACK_ZIP_BYTES: u64 = 484_121_119;
-const HD_PACK_OLD: &str = "HD 美術包不是 v0.3.9，超賽悟空豎髮與頭像修正不會生效，請更新";
+const HD_PACK_ZIP_BYTES: u64 = 493_154_634;
+const HD_PACK_OLD: &str = "HD 美術包不是 v0.3.17，上游新畫的約 270 張戰鬥圖不會生效（比 v0.3.9 舊的包連超賽悟空豎髮與頭像修正也不會生效），請更新：用開始功能表「七龍珠Z 超賽亞傳說 繁中版」裡的「下載 HD 美術包」捷徑下載，舊的 hd-pack.zip 會改名成 hd-pack.zip.old 留在原處，確認新包正常後可以自己刪掉";
 /// The file in the launcher's folder that holds the digest of the last pack the player was told about, so the dialog
 /// comes once per pack (the log says it every time).
 const HD_PACK_WARNED: &str = ".hd-pack-warned";
@@ -1478,7 +1491,7 @@ fn hd_pack_check(pack: Option<&Path>) -> Option<(String, String)> {
     let size = std::fs::metadata(pack).ok().filter(|m| m.is_file()).map_or(String::new(), |m| format!(", {} bytes", m.len()));
     Some((
         format!(
-            "{HD_PACK_OLD}: {} digest {digest:?} revision {revision:?}{size} (v0.3.9: digest {HD_PACK_DIGEST} revision {HD_PACK_REVISION}, {HD_PACK_ZIP_BYTES} bytes)",
+            "{HD_PACK_OLD}: {} digest {digest:?} revision {revision:?}{size} (v0.3.17: digest {HD_PACK_DIGEST} revision {HD_PACK_REVISION}, {HD_PACK_ZIP_BYTES} bytes)",
             pack.display()
         ),
         digest,
@@ -1513,7 +1526,7 @@ fn play(app: &Path) -> Result<(), String> {
         let _ = writeln!(&log, "{line}");
         let warned = launcher_root().join(HD_PACK_WARNED);
         if std::fs::read_to_string(&warned).map_or(true, |seen| seen.trim() != digest) {
-            info_box(&format!("{HD_PACK_OLD}。\n\n需要上游 v0.3.9 的 hd-pack.zip（{HD_PACK_ZIP_BYTES} 位元組）。\n{}", pack.as_deref().map_or_else(String::new, |p| p.display().to_string())));
+            info_box(&format!("{HD_PACK_OLD}。\n\n需要上游 v0.3.17 的 hd-pack.zip（{HD_PACK_ZIP_BYTES} 位元組）。\n{}", pack.as_deref().map_or_else(String::new, |p| p.display().to_string())));
             let _ = std::fs::write(&warned, &digest);
         }
     }
@@ -1657,7 +1670,7 @@ fn hd_pack_before_play() {
 
 /// `--hd-pack`: for a player who answered "not now" or "never" to the HD art pack and changed their mind (a
 /// shortcut to the launcher with this argument; the installer makes one). Whatever was answered before: the
-/// v0.3.9 pack already beside the launcher is said so; else a question ("下載" / "取消"), and on "下載" the same
+/// v0.3.17 pack already beside the launcher is said so; else a question ("下載" / "取消"), and on "下載" the same
 /// download as at start (progress dialog, cancel, SHA-256, the disk read back, one launcher at a time). The result
 /// in a message box; the game is not started. Nothing connects before "下載".
 fn hd_pack_on_demand() -> ExitCode {
@@ -1670,7 +1683,7 @@ fn hd_pack_on_demand() -> ExitCode {
         log_line(&line);
     }
     let pack = hd_pack_in(&dir);
-    // the v0.3.9 pack (hd_pack_check says nothing of it); an older one is replaced by the download
+    // the v0.3.17 pack (hd_pack_check says nothing of it); an older one is replaced by the download
     let valid = pack.as_deref().is_some_and(|p| hd_pack_check(Some(p)).is_none());
     let old = pack.as_deref().filter(|_| !valid);
     let confirm = || {
@@ -1693,7 +1706,7 @@ fn hd_pack_on_demand() -> ExitCode {
     log_line(&format!("--hd-pack: {done:?}"));
     match done {
         hd_offer::Demand::AlreadyThere => {
-            info_box(&format!("exe 旁已經有 v0.3.9 的 HD 美術包，不用再下載：\n{}", pack.unwrap_or_default().display()));
+            info_box(&format!("exe 旁已經有 v0.3.17 的 HD 美術包，不用再下載：\n{}", pack.unwrap_or_default().display()));
         }
         hd_offer::Demand::Declined => info_box("沒有下載 HD 美術包。"),
         hd_offer::Demand::Cancelled => info_box("已取消下載，沒有留下任何檔。"),
@@ -1716,7 +1729,7 @@ fn help_text() -> String {
     format!(
         "{TITLE} {RELEASE_NAME}\n\n\
          不加參數：開始遊戲。\n\
-         --hd-pack：下載 HD 美術包（上游 v0.3.9 的 hd-pack.zip），不開始遊戲。先前選過「這次不要」或「不再詢問」也可以用；\
+         --hd-pack：下載 HD 美術包（上游 v0.3.17 的 hd-pack.zip），不開始遊戲。先前選過「這次不要」或「不再詢問」也可以用；\
          exe 旁已經有就不會再下載。\n\
          --selftest：檢查內嵌的檔案並列出路徑，不開視窗、不開始遊戲（結果在 %LOCALAPPDATA%\\dbz-ssd-zhtw\\selftest.txt）。\n\
          --help：顯示這段說明。"
@@ -2673,10 +2686,14 @@ mod tests {
         out
     }
 
-    const NEW_PACK: &str = "format = 1\nname = \"Dragon Ball Z: Super Saiya Densetsu HD art pack\"\nrevision = \"2\"\nrom_crc32 = \"A8CF4F2A\"\ndigest = \"0EF46E0B\"\n\n[counts]\n\"pose variants\" = 27\n";
+    /// The first lines of the `hd-pack.toml` of upstream v0.3.17's `hd-pack.zip`.
+    const NEW_PACK: &str = "format = 1\nname = \"Dragon Ball Z: Super Saiya Densetsu HD art pack\"\nrevision = \"2\"\nrom_crc32 = \"A8CF4F2A\"\ndigest = \"0F3E63A6\"\n\n[counts]\nbackgrounds = 77\n";
+    /// The first lines of the `hd-pack.toml` of upstream v0.3.9's `hd-pack.zip`, the pack before it: the same
+    /// revision, another digest.
+    const V039_PACK: &str = "format = 1\nname = \"Dragon Ball Z: Super Saiya Densetsu HD art pack\"\nrevision = \"2\"\nrom_crc32 = \"A8CF4F2A\"\ndigest = \"0EF46E0B\"\n\n[counts]\n\"pose variants\" = 27\n";
 
     #[test]
-    fn the_v039_hd_pack_is_said_nothing_of() {
+    fn the_v0317_hd_pack_is_said_nothing_of() {
         let t = scratch("hd-pack-new");
         let zip = t.0.join("hd-pack.zip");
         put(&zip, &zip_of(&[("LICENSE-ART.md", b"art", true), ("hd-pack.toml", NEW_PACK.as_bytes(), true)]));
@@ -2688,16 +2705,31 @@ mod tests {
         assert_eq!(hd_pack_check(Some(&t.0.join("hd-pack"))), None, "an unpacked pack folder");
     }
 
+    /// Why: the box that tells a player the HD pack is old must also say how to update it: the Start menu shortcut
+    /// the installer makes (`HDPACK_LNK` in installer/dbz-zhtw.nsi, inside the `PRODUCT` folder) and that the old
+    /// `hd-pack.zip` is kept as `hd-pack.zip.old`, not deleted. Rename the shortcut there and this must follow.
+    #[test]
+    fn the_old_hd_pack_notice_says_how_to_update() {
+        for words in ["請更新", "開始功能表", "「七龍珠Z 超賽亞傳說 繁中版」", "「下載 HD 美術包」", "hd-pack.zip.old", "自己刪掉"] {
+            assert!(HD_PACK_OLD.contains(words), "{words}: {HD_PACK_OLD}");
+        }
+    }
+
     #[test]
     fn an_older_hd_pack_is_said_and_the_game_still_starts() {
         let t = scratch("hd-pack-old");
         let zip = t.0.join("hd-pack.zip");
-        let old = NEW_PACK.replace("0EF46E0B", "5A1B2C3D").replace("revision = \"2\"", "revision = \"1\"");
+        let old = NEW_PACK.replace("0F3E63A6", "5A1B2C3D").replace("revision = \"2\"", "revision = \"1\"");
         put(&zip, &zip_of(&[("hd-pack.toml", old.as_bytes(), true)]));
         let (line, digest) = hd_pack_check(Some(&zip)).unwrap();
-        assert!(line.starts_with(HD_PACK_OLD) && line.contains("\"5A1B2C3D\"") && line.contains("484121119"), "{line}");
+        assert!(line.starts_with(HD_PACK_OLD) && line.contains("\"5A1B2C3D\"") && line.contains("493154634"), "{line}");
         assert_eq!(digest, "5A1B2C3D");
-        // The same digest with another revision is not the v0.3.9 pack either
+        // The v0.3.9 pack (v1.0.1's): the same revision, an older digest
+        put(&zip, &zip_of(&[("hd-pack.toml", V039_PACK.as_bytes(), true)]));
+        let (line, digest) = hd_pack_check(Some(&zip)).unwrap();
+        assert!(line.starts_with(HD_PACK_OLD) && line.contains("\"0EF46E0B\"") && line.contains("v0.3.17: digest 0F3E63A6"), "{line}");
+        assert_eq!(digest, "0EF46E0B");
+        // The same digest with another revision is not the v0.3.17 pack either
         let other = NEW_PACK.replace("revision = \"2\"", "revision = \"3\"");
         put(&zip, &zip_of(&[("hd-pack.toml", other.as_bytes(), true)]));
         assert!(hd_pack_check(Some(&zip)).is_some());
@@ -2708,10 +2740,42 @@ mod tests {
         assert!(hd_pack_check(Some(&zip)).unwrap().0.contains("cannot be read"));
     }
 
-    /// The real pack: `DBZ_HD_PACK=<hd-pack.zip of v0.3.9> cargo test -- --ignored`.
+    /// Why: a player of v1.0.1 has v0.3.9's pack as `hd-pack.zip`. At start nothing is asked (a pack is there; the
+    /// player is told it is old); `--hd-pack` takes it for an old one, downloads the new one in its place and keeps
+    /// it, byte for byte, as `hd-pack.zip.old`, which is no pack; the new one is then the one found, and said
+    /// nothing of.
     #[test]
-    #[ignore = "needs upstream v0.3.9's hd-pack.zip (DBZ_HD_PACK)"]
-    fn the_real_v039_pack_reads_as_the_expected_one() {
+    fn a_v039_pack_is_replaced_on_demand_and_kept_as_the_backup() {
+        use crate::update::tests::Fake;
+        const URL: &str = "https://github.com/up/stream/releases/download/v0.3.17/hd-pack.zip";
+        let t = scratch("hd-pack-upgrade");
+        let zip = t.0.join(hd_offer::FILE_NAME);
+        let state = t.0.join(hd_offer::STATE_FILE);
+        let old_bytes = zip_of(&[("LICENSE-ART.md", b"art", true), ("hd-pack.toml", V039_PACK.as_bytes(), true)]);
+        put(&zip, &old_bytes);
+        let pack = hd_pack_in(&t.0);
+        assert_eq!(pack.as_deref(), Some(zip.as_path()));
+        assert_eq!(hd_offer::run(pack.is_some(), &state, || panic!("asked"), || panic!("downloaded")), hd_offer::Done::Present);
+        // as hd_pack_on_demand decides
+        let valid = pack.as_deref().is_some_and(|p| hd_pack_check(Some(p)).is_none());
+        assert!(!valid, "the v0.3.9 pack is taken for the expected one");
+        let new_bytes = zip_of(&[("LICENSE-ART.md", b"art", true), ("hd-pack.toml", NEW_PACK.as_bytes(), true)]);
+        let fake = Fake::default().ok(URL, new_bytes.clone());
+        let new = hd_offer::Pack { url: URL, mirror: None, size: new_bytes.len() as u64, sha256: Sha256::digest(&new_bytes).into() };
+        let done = hd_offer::run_on_demand(valid, &state, || true, || hd_offer::download(&fake, &new, &t.0, &progress::NoProgress));
+        let backup = t.0.join(hd_offer::BACKUP_NAME);
+        assert_eq!(done, hd_offer::Demand::Downloaded(hd_offer::Placed { path: zip.clone(), backup: Some(backup.clone()) }));
+        assert_eq!(std::fs::read(&backup).unwrap(), old_bytes);
+        assert_eq!(hd_pack_in(&t.0), Some(zip.clone()));
+        assert_eq!(hd_pack_check(Some(&zip)), None);
+        std::fs::remove_file(&zip).unwrap();
+        assert_eq!(hd_pack_in(&t.0), None, "the backup is taken for a pack");
+    }
+
+    /// The real pack: `DBZ_HD_PACK=<hd-pack.zip of v0.3.17> cargo test -- --ignored`.
+    #[test]
+    #[ignore = "needs upstream v0.3.17's hd-pack.zip (DBZ_HD_PACK)"]
+    fn the_real_v0317_pack_reads_as_the_expected_one() {
         let pack = PathBuf::from(std::env::var_os("DBZ_HD_PACK").expect("DBZ_HD_PACK"));
         assert_eq!(std::fs::metadata(&pack).unwrap().len(), HD_PACK_ZIP_BYTES);
         assert_eq!(hd_pack_check(Some(&pack)), None);
@@ -2912,7 +2976,8 @@ mod tests {
 
     #[test]
     fn the_poses_of_super_vegetas_keyed_pictures_are_bundled_and_written_beside_them_and_never_their_pixels() {
-        // The game reads `super-vegeta\key-<key>.png` (a pose the pack has no art for) only with its pose
+        // The game reads `super-vegeta\key-<key>.png` (a pose recognised by its key: the 0.3.9 pack has no art for it,
+        // the 0.3.17 pack has, and Super Vegeta's colours draw our picture first) only with its pose
         // `key-<key>.pose` beside it: those are written into `art-override\super-vegeta\` too. The pixels `key-<key>.txt`
         // are the original sprite's: never written, even when bundled (build.rs refuses them in assets/). Another file, a
         // name that is not 16 hexadecimal digits, another extension's case and the same name in another folder are not
@@ -2946,7 +3011,8 @@ mod tests {
         // the selftest's line counts pictures, not their poses
         assert_eq!(
             art_override_folders(&pictures),
-            "art override folders: top 0, super-vegeta 1, goku 0, ending-goku 0, variants 0, ssj-lightning 0, mode7 0"
+            "art override folders: top 0, super-vegeta 1, goku 0, ending-goku 0, variants 0, ssj-lightning 0, mode7 0, \
+             super-gohan 0"
         );
         // written without the upper-case name: on Windows (and a Mac's disk) it is the same file
         let pictures: Vec<(&str, &[u8])> =
@@ -3181,7 +3247,8 @@ mod tests {
         assert_eq!(names, ["ssj-lightning/frame-1.png", "ssj-lightning/frame-2.png", ART_LICENSE_FILE]);
         assert_eq!(
             art_override_folders(&pictures),
-            "art override folders: top 0, super-vegeta 0, goku 0, ending-goku 0, variants 0, ssj-lightning 2, mode7 0"
+            "art override folders: top 0, super-vegeta 0, goku 0, ending-goku 0, variants 0, ssj-lightning 2, mode7 0, \
+             super-gohan 0"
         );
         let t = scratch("art-ssj-lightning");
         let dir = t.0.join("art-override");
@@ -3206,7 +3273,8 @@ mod tests {
         assert_eq!(names, ["goku/battle-goku-ssj-020.png", "ending-goku/battle-goku-025.png", ART_LICENSE_FILE]);
         assert_eq!(
             art_override_folders(&pictures),
-            "art override folders: top 0, super-vegeta 0, goku 1, ending-goku 1, variants 0, ssj-lightning 0, mode7 0"
+            "art override folders: top 0, super-vegeta 0, goku 1, ending-goku 1, variants 0, ssj-lightning 0, mode7 0, \
+             super-gohan 0"
         );
         let t = scratch("art-ending-goku");
         let dir = t.0.join("art-override");
@@ -3216,6 +3284,43 @@ mod tests {
         assert!(!dir.join("battle-goku-025.png").exists(), "not beside the folder: that would replace it everywhere");
         let again = install_art_override(&dir, &pictures, true).unwrap();
         assert!(again[0].contains("0 installed, 0 updated, 3 same"), "{again:?}");
+    }
+
+    #[test]
+    fn the_pictures_of_the_super_gohan_folder_are_bundled_and_written_into_their_folder() {
+        // `art-override/super-gohan/<name>.png` is written into `art-override\super-gohan\` (the game draws it only while
+        // Super Saiyan 2 Gohan, unit `$3F`, is in the party); deeper folders and other files (its README.md) are not, nor
+        // a folder whose name only starts with it. The selftest's line counts the folder's pictures, last
+        let files: &[(&str, &[u8])] = &[
+            ("art-override/super-gohan/battle-gohan-000.png", b"a"),
+            ("art-override/super-gohan/gallery-party-gohan-u63-003.png", b"b"),
+            ("art-override/super-gohan/README.md", b"c"),
+            ("art-override/super-gohan/deeper/battle-gohan-001.png", b"d"),
+            ("art-override/super-gohanx/battle-gohan-002.png", b"e"),
+        ];
+        let pictures = art_override_pictures(files.iter().copied());
+        let names: Vec<&str> = pictures.iter().map(|(file, _)| *file).collect();
+        assert_eq!(
+            names,
+            ["super-gohan/battle-gohan-000.png", "super-gohan/gallery-party-gohan-u63-003.png", ART_LICENSE_FILE]
+        );
+        assert_eq!(
+            art_override_folders(&pictures),
+            "art override folders: top 0, super-vegeta 0, goku 0, ending-goku 0, variants 0, ssj-lightning 0, mode7 0, \
+             super-gohan 2"
+        );
+        let t = scratch("art-super-gohan");
+        let dir = t.0.join("art-override");
+        let line = install_art_override(&dir, &pictures, true).unwrap();
+        assert!(line[0].contains("3 installed"), "{line:?}");
+        assert_eq!(std::fs::read(dir.join("super-gohan").join("battle-gohan-000.png")).unwrap(), b"a");
+        assert_eq!(std::fs::read(dir.join("super-gohan").join("gallery-party-gohan-u63-003.png")).unwrap(), b"b");
+        assert!(!dir.join("battle-gohan-000.png").exists(), "not beside the folder: that would replace the normal Gohan's");
+        assert!(!dir.join("super-gohan").join("README.md").exists());
+        let again = install_art_override(&dir, &pictures, true).unwrap();
+        assert!(again[0].contains("0 installed, 0 updated, 3 same"), "{again:?}");
+        let text = std::fs::read_to_string(dir.join(ART_LICENSE_FILE)).unwrap();
+        assert!(text.contains("super-gohan"), "the licence names the folder");
     }
 
     #[test]

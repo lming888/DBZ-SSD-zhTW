@@ -1287,8 +1287,8 @@ mod tests {
         assert!(parse_args(&["menus", "--frames", "1", "--enhanced-look", "sharp"]).is_err());
     }
 
-    /// With the ROM (`SSD_ROM_PATH`) and the v0.3.9 HD pack (`SSD_HD_PACK`, the installed pack's folder: the one holding
-    /// `hdpack.toml`, e.g. `<cache>/hd/A8CF4F2A/1`, not its parent): Vegeta's flight
+    /// With the ROM (`SSD_ROM_PATH`) and the v0.3.17 HD pack, whose maps are v0.3.9's (`SSD_HD_PACK`, the installed
+    /// pack's folder: the one holding `hdpack.toml`, e.g. `<cache>/hd/A8CF4F2A/1`, not its parent): Vegeta's flight
     /// to Earth (`wander` with the story scene started at frame 3400; at 5400 his line `str2:05C` is on screen) shows a
     /// starfield on BG2 in the field's mode, with the last field map still in the work RAM. BG2's scroll puts the window
     /// past that map's edge, and the tile check took the picture for the map: not one word was the lookup's, but past the

@@ -246,6 +246,31 @@ mod tests {
         assert_eq!(view.members[0].techniques.len(), 1, "command $F0 is not in the table");
     }
 
+    #[test]
+    fn a_member_in_a_form_keeps_his_name_and_face_and_takes_the_forms_techniques() {
+        // The save editor's forms (v1.1): Goku 3B, Gohan 3F, Vegeta 4B, and the story units 42 and 4A. The name and the face
+        // go by the character; the techniques by the unit, past the end of a short table as well as in it.
+        let mut labels = labels();
+        let ram = ram(&[record(0, 0x3B, 47, 6), record(1, 0x3F, 40, 6)], &[0, 1]);
+        let view = MenuProbe::new(&ram, &labels).status_view(0);
+        let shown: Vec<(&str, Option<u8>, usize)> =
+            view.members.iter().map(|m| (m.name.as_str(), m.face, m.techniques.len())).collect();
+        assert_eq!(shown, [("Goku", Some(0), 0), ("Gohan", Some(9), 0)], "no list past the table");
+        labels.status.techniques.resize(105, Vec::new());
+        labels.status.techniques[0x3F] = vec![0x39];
+        let mut checked = 0;
+        for (character, unit, count) in
+            [(0, 0x3B, 0), (1, 0x3F, 1), (1, 0x42, 0), (7, 0x4B, 0), (7, 0x4A, 0)]
+        {
+            let ram = self::ram(&[record(character, unit, 40, 6)], &[character]);
+            let view = MenuProbe::new(&ram, &labels).status_view(0);
+            assert_eq!(view.members.len(), 1, "unit {unit:02X}");
+            assert_eq!(view.members[0].techniques.len(), count, "unit {unit:02X}");
+            checked += 1;
+        }
+        assert!(checked > 0, "no form was checked");
+    }
+
     /// Goku with a 47-row table (BP `100 n`, HP `10 n`, KI `2 n`, EXP `10 n^2`), the extension's anchor, and the pack's cap.
     fn wide_labels(cap: Option<u16>) -> Labels {
         let mut labels = labels();

@@ -131,6 +131,27 @@ cargo build --release -p ssd-app
 
 On its first run, give the built `target\release\ssd-recompiled.exe` the ROM with `--rom "path to ROM"`; after that just run it. Then place the files of `translations/zh-tw/` (and of `translations/zh-hk/` for the Hong Kong names) as in step 2 of method 2. Building needs Rust (`rustup` installs the version pinned in `rust-toolchain.toml`), CMake and a C compiler (the MSVC build tools on Windows; SDL3 is built from source); no ROM is needed. To keep the folders of the building machine out of the exe, run `. tools\no-local-paths.ps1` before `cargo build` (`. tools/no-local-paths.sh` on macOS or Linux). The command line is in "Build and run" of `docs/DEVELOPER.md`.
 
+## Optional data pack: Free Progression (level cap)
+
+The "Free progression (level cap) mod" named in the changes and the known issues is an optional data pack published separately by the upstream author. It is not built in and the installer does not include it; without it the game plays by the original rules and those notes do not concern you.
+
+Installed and switched on:
+
+- The level cap goes from the original 47 or 48 to 999.
+- The enemies follow the party's level: random battles 3 levels below it, story and boss battles 3 levels above it.
+- The story moves on events only, not on levels (Goku turns Super Saiyan in the last fight whatever his level, for example).
+
+To install it:
+
+1. Download `free-progression.ssdpack` from the upstream [v0.3.16 release](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.16) (later upstream releases no longer attach it).
+2. Switch the game to Enhanced mode and save first (applying goes back to the title screen; unsaved progress is lost).
+3. Open Options, then Gameplay, then Data packs, press A on "+ Install a pack..." and pick the file.
+4. The pack is listed, off: press A on it to switch it on, then X to apply.
+
+To stop using it, go back to the same screen, press A to switch it off and X to apply. Data packs never change Classic mode.
+
+The pack was checked on v1.1 from the command line and with the built-in tests; the in-game install steps, the Windows installer build and the Android build have not been walked through yet. Reports are welcome.
+
 ## Hong Kong names
 
 One installer holds two Traditional Chinese translations, Taiwan's and Hong Kong's; they differ mainly in the names:

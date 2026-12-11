@@ -140,6 +140,27 @@ cargo build --release -p ssd-app
 
 編好的 `target\release\ssd-recompiled.exe` 第一次執行時用 `--rom "ROM 路徑"` 指定 ROM，之後直接執行即可，再把 `translations/zh-tw/`（要香港版再加 `translations/zh-hk/`）的檔案照方法二第 2 步放好。建置需要 Rust（`rustup` 會裝 `rust-toolchain.toml` 指定的版本）、CMake 與 C 編譯器（Windows 用 MSVC 建置工具；SDL3 從原始碼編譯），不需要 ROM。要讓 exe 不留建置機器的資料夾路徑，`cargo build` 之前先執行 `. tools\no-local-paths.ps1`（macOS／Linux 是 `. tools/no-local-paths.sh`）。命令列參數見 `docs/DEVELOPER.md` 的 Build and run。
 
+## 選用資料包：自由成長（等級上限）
+
+更新紀錄與已知問題裡提到的「自由成長（等級上限）模組」，是上游原作者另外發布的選用資料包（Free Progression），遊戲裡叫「資料包」。它不是內建功能，安裝程式也沒有附；沒裝的話遊戲照原版規則走，那幾條說明與你無關。
+
+裝了並開啟之後：
+
+- 等級上限從原版的 47、48 級提高到 999 級。
+- 敵人強度跟著隊伍等級調整：一般戰鬥比隊伍低 3 級，劇情與頭目戰比隊伍高 3 級。
+- 劇情只看事件進度，不再卡等級（例如悟空在最終戰不論幾級都會變成超級賽亞人）。
+
+安裝方式：
+
+1. 到上游 [v0.3.16 發行頁](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/tag/v0.3.16)下載 `free-progression.ssdpack`（上游之後的版本不再附這個檔）。
+2. 遊戲切到加強模式並先存檔（套用時會回到標題畫面，沒存的進度會遺失）。
+3. 進「選項 → 遊玩 → 資料包」，在「＋ 安裝資料包……」按 A，選剛下載的檔。
+4. 它會出現在清單裡，預設關閉：游標移過去按 A 開啟，再按 X 套用。
+
+要停用時回同一個畫面，按 A 關閉後再按 X 套用。資料包不會更動經典模式。
+
+這個資料包在 v1.1 上以命令列載入與內建測試驗過；遊戲畫面上的安裝步驟、Windows 安裝版與 Android 版還沒實際走過一次，遇到問題歡迎回報。
+
 ## 香港版譯名
 
 同一個安裝程式含台灣、香港兩套譯文，兩套主要差在譯名：
